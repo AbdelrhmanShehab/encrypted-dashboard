@@ -30,6 +30,14 @@ function CategoriesContent() {
   const { user } = useAuth();
   const router = useRouter();
 
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [name, setName] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState("");
+  const [editImageFile, setEditImageFile] = useState(null);
+
   const fetchData = async () => {
     setLoading(true);
     try {

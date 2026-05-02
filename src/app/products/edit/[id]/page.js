@@ -210,7 +210,7 @@ export default function EditProductPage() {
               >
                 <option value="">Select Category</option>
                 {categories.map(cat => (
-                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                  <option key={cat.id} value={cat.slug || cat.name}>{cat.name}</option>
                 ))}
               </select>
             </div>

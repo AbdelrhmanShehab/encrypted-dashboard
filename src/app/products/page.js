@@ -97,7 +97,7 @@ function ProductsContent() {
       }
 
       const snap = await getDocs(q);
-      
+
       if (snap.empty) {
         if (direction === "next") setIsLastPage(true);
         setLoading(false);
@@ -122,7 +122,7 @@ function ProductsContent() {
       setProducts(docs);
       setFirstDoc(snap.docs[0]);
       setLastDoc(snap.docs[snap.docs.length - 1]);
-      
+
       if (snap.docs.length < pageSize) {
         setIsLastPage(true);
       } else {
@@ -167,7 +167,7 @@ function ProductsContent() {
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
         <h1 className="text-2xl font-semibold">Products</h1>
- 
+
         <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center w-full md:w-auto">
           <input
             type="text"
@@ -176,7 +176,7 @@ function ProductsContent() {
             onChange={(e) => setSearchTerm(e.target.value)}
             className="border px-4 py-2 rounded-lg dark:bg-gray-800 dark:border-gray-700 dark:text-white flex-1"
           />
- 
+
           <Link href="/createproduct">
             <button className="bg-black text-white px-6 py-2 rounded-lg w-full sm:w-auto whitespace-nowrap">
               Add Product
@@ -268,13 +268,12 @@ function ProductsContent() {
 
                   <td className="p-4">
                     <span
-                      className={`min-w-[48px] px-2 py-1 rounded-full text-xs ${
-                        product.totalStock === 0
+                      className={`min-w-[48px] px-2 py-1 rounded-full text-xs ${product.totalStock === 0
                           ? "bg-red-100 text-red-700"
                           : product.totalStock < 5
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-green-100 text-green-700"
-                      }`}
+                            ? "bg-yellow-100 text-yellow-700"
+                            : "bg-green-100 text-green-700"
+                        }`}
                     >
                       {product.totalStock} total
                     </span>

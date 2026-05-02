@@ -89,7 +89,7 @@ function OffersContent() {
         try {
             // Fetch Categories
             const catSnap = await getDocs(collection(db, "categories"));
-            setCategories(catSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })));
+            setCategories(catSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, slug: doc.data().slug })));
 
             // Fetch Products
             const prodSnap = await getDocs(collection(db, "products"));
@@ -362,7 +362,7 @@ function OffersContent() {
                                     <select required={type === "category"} value={targetId} onChange={(e) => setTargetId(e.target.value)} className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600">
                                         <option value="">-- Choose Category --</option>
                                         {categories.map((c) => (
-                                            <option key={c.id} value={c.name}>{c.name}</option> // using name as targetId because products reference category by name
+                                            <option key={c.id} value={c.slug || c.name}>{c.name}</option>
                                         ))}
                                     </select>
                                 </div>
