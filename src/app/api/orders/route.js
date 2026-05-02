@@ -225,3 +225,48 @@ export async function PATCH(request) {
     return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
   }
 }
+
+export async function DELETE(request) {
+  try {
+    const { orderId, user } = await request.json();
+
+    if (!orderId) {
+      return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
+    }
+
+    const db = getAdminDb();
+    const orderRef = db.collection('orders').doc(orderId);
+    const orderSnap = await orderRef.get();
+
+    if (!orderSnap.exists) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    // Permanent delete from Firestore
+    await orderRef.delete();
+
+    // Log Activity
+    if (user) {
+      try {
+        await db.collection('activity_logs').add({
+          action: 'Permanently Deleted Order',
+          details: `Deleted order #${orderId.slice(0, 6).toUpperCase()} completely from the database.`,
+          user: {
+            uid: user.uid,
+            email: user.email,
+            name: user.name || "Admin",
+          },
+          timestamp: new Date()
+        });
+      } catch (logError) {
+        console.error('❌ [API/Orders] Logging deletion failed:', logError);
+      }
+    }
+
+    return NextResponse.json({ message: 'Order permanently deleted' });
+
+  } catch (error) {
+    console.error('❌ [API/Orders] DELETE Error:', error);
+    return NextResponse.json({ error: 'Failed to delete order' }, { status: 500 });
+  }
+}

@@ -6,13 +6,15 @@ import {
   doc,
   getDoc,
   updateDoc,
+  collection,
+  getDocs,
   serverTimestamp,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "../../../../context/AuthContext";
 import { logActivity } from "../../../../utils/logger";
-import VariantTable from "../../../../components/VariantTable";
+import Image from "next/image";
 
 export default function EditProductPage() {
   const { id } = useParams();
@@ -23,80 +25,104 @@ export default function EditProductPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [originalData, setOriginalData] = useState(null);
+  const [categories, setCategories] = useState([]);
 
   const [form, setForm] = useState({
     title: "",
     description: "",
     category: "",
     price: "",
+    originalPrice: "",
     status: "active",
     isBestSeller: false,
   });
 
-  const [colors, setColors] = useState([]);
-  const [sizes, setSizes] = useState([]);
   const [variants, setVariants] = useState([]);
   const [images, setImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
 
-  /* ---------------- LOAD PRODUCT ---------------- */
+  // For adding new variants
+  const [newVariant, setNewVariant] = useState({ color: "", size: "", stock: 0 });
+
+  /* ---------------- LOAD DATA ---------------- */
   useEffect(() => {
-    const fetchProduct = async () => {
-      const snap = await getDoc(doc(db, "products", id));
+    const fetchData = async () => {
+      try {
+        // Fetch Product
+        const snap = await getDoc(doc(db, "products", id));
+        if (!snap.exists()) {
+          router.push("/products");
+          return;
+        }
 
-      if (!snap.exists()) {
-        router.push("/products");
-        return;
+        const data = snap.data();
+        setForm({
+          title: data.title || "",
+          description: data.description || "",
+          category: data.category || "",
+          price: data.price || "",
+          originalPrice: data.originalPrice || "",
+          status: data.status || "active",
+          isBestSeller: data.isBestSeller || false,
+        });
+
+        setOriginalData(data);
+        setVariants(data.variants || []);
+        setImages(data.images || []);
+
+        // Fetch Categories
+        const catSnap = await getDocs(collection(db, "categories"));
+        setCategories(catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+
+      } catch (err) {
+        setError("Failed to load product data");
+      } finally {
+        setLoading(false);
       }
-
-      const data = snap.data();
-
-      setForm({
-        title: data.title,
-        description: data.description,
-        category: data.category,
-        price: data.price,
-        status: data.status,
-        isBestSeller: data.isBestSeller,
-      });
-
-      setOriginalData({
-        title: data.title,
-        description: data.description,
-        category: data.category,
-        price: data.price,
-        status: data.status,
-        isBestSeller: data.isBestSeller,
-      });
-
-      setVariants(data.variants || []);
-      setImages(data.images || []);
-
-      // Extract colors + sizes from variants
-      const uniqueColors = [...new Set(data.variants.map(v => v.color))];
-      const uniqueSizes = [...new Set(data.variants.map(v => v.size))];
-
-      setColors(uniqueColors);
-      setSizes(uniqueSizes);
-
-      setLoading(false);
     };
 
-    if (id) fetchProduct();
-  }, [id]);
+    if (id) fetchData();
+  }, [id, router]);
+
+  /* ---------------- ACTIONS ---------------- */
+
+  const removeImage = (index) => {
+    setImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const removeNewImage = (index) => {
+    setNewImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const addVariant = () => {
+    if (!newVariant.color || !newVariant.size) {
+      alert("Please enter color and size");
+      return;
+    }
+    const id = Date.now().toString();
+    setVariants([...variants, { ...newVariant, id }]);
+    setNewVariant({ color: "", size: "", stock: 0 });
+  };
+
+  const removeVariant = (vid) => {
+    setVariants(variants.filter(v => v.id !== vid));
+  };
+
+  const updateVariantStock = (vid, stock) => {
+    setVariants(variants.map(v => v.id === vid ? { ...v, stock: Number(stock) } : v));
+  };
 
   /* ---------------- SAVE ---------------- */
   const handleSave = async () => {
     setError("");
 
     if (!form.title.trim()) return setError("Title required");
-    if (!variants.length) return setError("No variants");
+    if (!variants.length) return setError("At least one variant is required");
 
     try {
       setSaving(true);
 
       let uploaded = [];
-
       for (const file of newImages) {
         const refPath = ref(storage, `products/${Date.now()}-${file.name}`);
         await uploadBytes(refPath, file);
@@ -104,130 +130,280 @@ export default function EditProductPage() {
         uploaded.push(url);
       }
 
-      await updateDoc(doc(db, "products", id), {
+      const updatedImages = [...images, ...uploaded];
+
+      const updateData = {
         ...form,
         price: Number(form.price),
+        originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
         variants,
-        images: [...images, ...uploaded],
+        images: updatedImages,
         updatedAt: serverTimestamp(),
-      });
+      };
 
+      await updateDoc(doc(db, "products", id), updateData);
+
+      // Log changes
       const changes = {};
-      if (originalData?.title !== form.title) changes.title = { from: originalData?.title, to: form.title };
-      if (originalData?.description !== form.description) changes.description = { from: originalData?.description, to: form.description };
-      if (originalData?.category !== form.category) changes.category = { from: originalData?.category, to: form.category };
-      if (Number(originalData?.price) !== Number(form.price)) changes.price = { from: originalData?.price, to: form.price };
-      if (originalData?.status !== form.status) changes.status = { from: originalData?.status, to: form.status };
-      if (originalData?.isBestSeller !== form.isBestSeller) changes.isBestSeller = { from: originalData?.isBestSeller ? "Yes" : "No", to: form.isBestSeller ? "Yes" : "No" };
+      Object.keys(form).forEach(key => {
+        if (originalData?.[key] !== form[key]) {
+          changes[key] = { from: originalData?.[key], to: form[key] };
+        }
+      });
 
       await logActivity("Updated Product", `Edited product: ${form.title}`, user, changes);
 
       router.push("/products");
 
     } catch (err) {
+      console.error(err);
       setError("Failed to update product");
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <p className="p-6">Loading...</p>;
+  if (loading) return (
+    <div className="flex items-center justify-center min-h-screen">
+      <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-black"></div>
+    </div>
+  );
 
   return (
-    <div className="max-w-4xl mx-auto p-8 bg-white rounded-2xl shadow">
-      <h1 className="text-2xl font-semibold mb-6">
-        Edit Product
-      </h1>
+    <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
+      <div className="max-w-4xl mx-auto bg-white dark:bg-gray-900 rounded-3xl p-8 shadow-sm border border-gray-100 dark:border-gray-800">
+        <header className="flex justify-between items-center mb-8">
+          <h1 className="text-2xl font-bold">Edit Product</h1>
+          <button
+            onClick={() => router.back()}
+            className="text-sm text-gray-500 hover:text-black dark:hover:text-white"
+          >
+            Cancel
+          </button>
+        </header>
 
-      {error && (
-        <div className="bg-red-100 text-red-700 p-3 rounded mb-4">
-          {error}
+        {error && (
+          <div className="bg-red-50 text-red-600 p-4 rounded-2xl mb-6 text-sm border border-red-100">
+            {error}
+          </div>
+        )}
+
+        <div className="space-y-6">
+          {/* BASIC INFO */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Title</label>
+              <input
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all"
+                placeholder="Product Name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Category</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none transition-all"
+              >
+                <option value="">Select Category</option>
+                {categories.map(cat => (
+                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Description</label>
+            <textarea
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none h-32"
+              placeholder="Product details..."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Sale Price (EGP)</label>
+              <input
+                type="number"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Original Price (EGP)</label>
+              <input
+                type="number"
+                value={form.originalPrice}
+                onChange={(e) => setForm({ ...form, originalPrice: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
+                placeholder="Optional"
+              />
+            </div>
+          </div>
+
+          {/* STATUS & BEST SELLER */}
+          <div className="flex flex-wrap gap-8 items-center py-4 border-y border-gray-100 dark:border-gray-800">
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium">Status:</label>
+              <select
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+                className="bg-gray-100 dark:bg-gray-800 px-4 py-2 rounded-lg text-sm outline-none"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isBestSeller}
+                onChange={(e) => setForm({ ...form, isBestSeller: e.target.checked })}
+                className="w-5 h-5 rounded-md accent-black"
+              />
+              <span className="text-sm font-medium">Best Seller</span>
+            </label>
+          </div>
+
+          {/* IMAGES */}
+          <div className="space-y-4">
+            <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product Images</label>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
+              {/* Existing Images */}
+              {images.map((img, idx) => (
+                <div key={idx} className="relative group aspect-square rounded-2xl overflow-hidden border border-gray-100 dark:border-gray-800">
+                  <Image src={img} alt="Product" fill className="object-cover" />
+                  <button
+                    onClick={() => removeImage(idx)}
+                    className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
+
+              {/* New Image Previews */}
+              {newImages.map((file, idx) => (
+                <div key={`new-${idx}`} className="relative group aspect-square rounded-2xl overflow-hidden border border-gray-100 dark:border-gray-800 bg-blue-50/50">
+                   <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-blue-500 uppercase tracking-tighter">New</div>
+                   <Image src={URL.createObjectURL(file)} alt="Preview" fill className="object-cover opacity-60" />
+                   <button
+                    onClick={() => removeNewImage(idx)}
+                    className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-full shadow-lg"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
+
+              {/* Upload Button */}
+              <label className="aspect-square rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={(e) => setNewImages([...newImages, ...Array.from(e.target.files)])}
+                  className="hidden"
+                />
+                <svg className="w-6 h-6 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                </svg>
+                <span className="text-[10px] font-bold text-gray-400 uppercase">Add Photos</span>
+              </label>
+            </div>
+          </div>
+
+          {/* VARIANTS */}
+          <div className="space-y-4 pt-6">
+             <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Inventory & Variants</label>
+             
+             <div className="bg-gray-50 dark:bg-gray-800/50 p-6 rounded-3xl border border-gray-100 dark:border-gray-800">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                  <input
+                    placeholder="Color (e.g. Red)"
+                    value={newVariant.color}
+                    onChange={e => setNewVariant({...newVariant, color: e.target.value})}
+                    className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-3 rounded-xl text-sm"
+                  />
+                  <input
+                    placeholder="Size (e.g. XL)"
+                    value={newVariant.size}
+                    onChange={e => setNewVariant({...newVariant, size: e.target.value})}
+                    className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-3 rounded-xl text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      placeholder="Stock"
+                      value={newVariant.stock}
+                      onChange={e => setNewVariant({...newVariant, stock: Number(e.target.value)})}
+                      className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-3 rounded-xl text-sm flex-1"
+                    />
+                    <button
+                      onClick={addVariant}
+                      className="bg-black dark:bg-white dark:text-black text-white px-4 rounded-xl text-sm font-bold"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {variants.map((v) => (
+                    <div key={v.id} className="bg-white dark:bg-gray-900 p-4 rounded-2xl flex items-center justify-between border border-gray-100 dark:border-gray-800">
+                      <div className="flex gap-4 items-center">
+                        <span className="px-3 py-1 bg-gray-100 dark:bg-gray-800 rounded-lg text-xs font-bold">{v.color}</span>
+                        <span className="px-3 py-1 bg-gray-100 dark:bg-gray-800 rounded-lg text-xs font-bold">{v.size}</span>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] font-black uppercase text-gray-400">Stock</label>
+                          <input
+                            type="number"
+                            value={v.stock}
+                            onChange={(e) => updateVariantStock(v.id, e.target.value)}
+                            className="w-16 bg-gray-50 dark:bg-gray-800 border-none p-1 text-center rounded-lg text-sm font-bold"
+                          />
+                        </div>
+                        <button
+                          onClick={() => removeVariant(v.id)}
+                          className="text-red-500 hover:bg-red-50 p-2 rounded-xl transition-colors"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 2 0 00-1-1h-4a1 2 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+             </div>
+          </div>
         </div>
-      )}
 
-      <input
-        value={form.title}
-        onChange={(e) =>
-          setForm({ ...form, title: e.target.value })
-        }
-        placeholder="Title"
-        className="w-full border p-3 rounded mb-4"
-      />
-
-      <textarea
-        value={form.description}
-        onChange={(e) =>
-          setForm({ ...form, description: e.target.value })
-        }
-        placeholder="Description"
-        className="w-full border p-3 rounded mb-4"
-      />
-
-      <input
-        type="number"
-        value={form.price}
-        onChange={(e) =>
-          setForm({ ...form, price: e.target.value })
-        }
-        placeholder="Price"
-        className="w-full border p-3 rounded mb-4"
-      />
-      {/* STATUS */}
-      <div className="mb-4">
-        <label className="block text-sm mb-2 font-medium">
-          Status
-        </label>
-
-        <select
-          value={form.status}
-          onChange={(e) =>
-            setForm({ ...form, status: e.target.value })
-          }
-          className="w-full border p-3 rounded"
-        >
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+        <div className="mt-12 flex gap-4">
+           <button
+            onClick={handleSave}
+            disabled={saving}
+            className="flex-1 bg-black dark:bg-white dark:text-black text-white py-4 rounded-2xl font-black text-lg hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50"
+          >
+            {saving ? "Updating Product..." : "Save Changes"}
+          </button>
+        </div>
       </div>
-
-      {/* BEST SELLER */}
-      <div className="flex items-center gap-3 mb-6">
-        <input
-          type="checkbox"
-          id="isBestSeller"
-          checked={form.isBestSeller}
-          onChange={(e) =>
-            setForm({ ...form, isBestSeller: e.target.checked })
-          }
-          className="w-4 h-4"
-        />
-
-        <label htmlFor="isBestSeller" className="text-sm">
-          Mark as Best Seller
-        </label>
-      </div>
-
-      <VariantTable
-        variants={variants}
-        setVariants={setVariants}
-      />
-
-      <input
-        type="file"
-        multiple
-        onChange={(e) =>
-          setNewImages(Array.from(e.target.files))
-        }
-        className="mt-6"
-      />
-
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="w-full mt-6 bg-black text-white py-3 rounded-xl"
-      >
-        {saving ? "Saving..." : "Update Product"}
-      </button>
-    </div>
+    </main>
   );
 }

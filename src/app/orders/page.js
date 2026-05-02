@@ -194,6 +194,37 @@ function OrdersContent() {
     }
   };
 
+  /* DELETE ORDER PERMANENTLY */
+  const deleteOrder = async (orderId) => {
+    if (!confirm("⚠️ PERMANENT DELETE: Are you absolutely sure? This order will be removed from the database forever and cannot be recovered.")) return;
+    
+    try {
+      const response = await fetch("/api/orders", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          orderId,
+          user: {
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName
+          }
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Server returned ${response.status}`);
+      }
+
+      setSelectedOrder(null);
+      alert("Order deleted successfully.");
+    } catch (error) {
+      console.error("❌ Error deleting order:", error);
+      alert(`Error deleting order: ${error.message}`);
+    }
+  };
+
 
   return (
     <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
@@ -306,6 +337,7 @@ function OrdersContent() {
           updateStatus={updateStatus}
           verdictPayment={verdictPayment}
           confirmTotalCollected={confirmTotalCollected}
+          deleteOrder={deleteOrder}
         />
       )}
     </main>
@@ -329,7 +361,7 @@ function StatusBadge({ status }) {
   );
 }
 
-function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected }) {
+function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected, deleteOrder }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [processingVerdict, setProcessingVerdict] = useState(false);
 
@@ -659,7 +691,13 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
         </div>
 
         {/* MODAL FOOTER */}
-        <div className="p-6 bg-gray-50/50 border-t border-gray-100 flex justify-end dark:bg-gray-800/50 dark:border-gray-700">
+        <div className="p-6 bg-gray-50/50 border-t border-gray-100 flex justify-between items-center dark:bg-gray-800/50 dark:border-gray-700">
+          <button
+            onClick={() => deleteOrder(order.id)}
+            className="text-xs font-bold text-rose-500 hover:text-rose-600 px-4 py-2 border border-rose-100 rounded-xl hover:bg-rose-50 transition-all dark:border-rose-900/30 dark:hover:bg-rose-900/20"
+          >
+            🗑️ Delete Permanently
+          </button>
           <button
             onClick={onClose}
             className="px-8 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm dark:bg-gray-800 dark:border-gray-600 dark:text-white dark:hover:bg-gray-700"
