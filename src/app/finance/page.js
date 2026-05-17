@@ -7,6 +7,7 @@ import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
 import RoleGuard from "../../components/RoleGuard";
+import { REVENUE_MODES, REVENUE_MODE_CONFIG, getOrderRevenue } from "../../utils/revenueUtils";
 import {
   Chart as ChartJS,
   ArcElement,
@@ -92,6 +93,7 @@ function FinanceContent() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [activeTab, setActiveTab] = useState("overview"); // overview | expenses
+  const [revenueMode, setRevenueMode] = useState(REVENUE_MODES.GROSS);
 
   const [ordersSnap, ordersLoading] = useCollection(
     query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(1000))
@@ -99,8 +101,9 @@ function FinanceContent() {
   const [expensesSnap, expensesLoading] = useCollection(
     query(collection(db, "expenses"), orderBy("createdAt", "desc"), limit(1000))
   );
+  const [productsSnap, productsLoading] = useCollection(collection(db, "products"));
 
-  const loading = ordersLoading || expensesLoading;
+  const loading = ordersLoading || expensesLoading || productsLoading;
 
   // --- FILTER STATE ---
   const [dateRange, setDateRange] = useState({
@@ -139,9 +142,18 @@ function FinanceContent() {
     const last6Keys = getLast6MonthKeys();
     const thisMonth = getCurrentMonthKey();
 
-    if (!ordersSnap || !expensesSnap) {
+    if (!ordersSnap || !expensesSnap || !productsSnap) {
       return { metrics: null, last6Keys };
     }
+
+    // Create product cost map
+    const productCostMap = {};
+    productsSnap.docs.forEach((docItem) => {
+      const data = docItem.data();
+      if (data.cost != null) {
+        productCostMap[docItem.id] = Number(data.cost) || 0;
+      }
+    });
 
     // Parse orders
     const orders = ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -228,6 +240,27 @@ function FinanceContent() {
       profitByMonth[k] = (revenueByMonth[k] || 0) - (expensesByMonth[k] || 0);
     });
 
+    // ── MODE-BASED REVENUE ────────────────────────────────────────
+    // modeRevenuePeriod uses filteredOrders (respects date picker)
+    const modeRevenuePeriod = filteredOrders.reduce(
+      (s, o) => s + getOrderRevenue(o, revenueMode), 0
+    );
+    const modeProfitPeriod = modeRevenuePeriod - totalExpensesPeriod;
+
+    // modeRevenueByMonth uses validOrders for the last-6-month chart
+    const modeRevenueByMonth = {};
+    last6Keys.forEach((k) => (modeRevenueByMonth[k] = 0));
+    validOrders.forEach((o) => {
+      const k = getMonthKey(getOrderDate(o));
+      if (modeRevenueByMonth[k] !== undefined)
+        modeRevenueByMonth[k] += getOrderRevenue(o, revenueMode);
+    });
+
+    const modeProfitByMonth = {};
+    last6Keys.forEach((k) => {
+      modeProfitByMonth[k] = (modeRevenueByMonth[k] || 0) - (expensesByMonth[k] || 0);
+    });
+
     // Expense distribution by category
     const expenseByCategory = {};
     filteredExpenses.forEach((e) => {
@@ -241,6 +274,15 @@ function FinanceContent() {
       revenue: revenueByMonth[k] || 0,
       expenses: expensesByMonth[k] || 0,
       profit: profitByMonth[k] || 0,
+    }));
+
+    // Mode-adjusted monthly reports (used in table + charts)
+    const modeMonthlyReports = last6Keys.map((k) => ({
+      key: k,
+      label: getMonthLabel(k),
+      revenue: modeRevenueByMonth[k] || 0,
+      expenses: expensesByMonth[k] || 0,
+      profit: modeProfitByMonth[k] || 0,
     }));
 
     // --- DAILY ACTIVITY (TODAY) ---
@@ -365,16 +407,21 @@ function FinanceContent() {
         cashPending,
         totalExpensesPeriod,
         profitPeriod,
+        modeRevenuePeriod,
+        modeProfitPeriod,
         revenueByMonth,
+        modeRevenueByMonth,
         expensesByMonth,
         profitByMonth,
+        modeProfitByMonth,
         expenseByCategory,
         expenses: expensesRaw,
         monthlyReports,
+        modeMonthlyReports,
       },
       last6Keys,
     };
-  }, [ordersSnap, expensesSnap, dateRange]);
+  }, [ordersSnap, expensesSnap, productsSnap, dateRange, revenueMode]);
 
   /* ─── CHART DATA ──────────────────────────────────────── */
   const revenueChartData = useMemo(() => {
@@ -383,7 +430,7 @@ function FinanceContent() {
       labels: last6Keys.map(getMonthLabel),
       datasets: [{
         label: "Revenue (EGP)",
-        data: last6Keys.map((k) => metrics.revenueByMonth[k] || 0), // Keeping potential revenue for trends
+        data: last6Keys.map((k) => metrics.modeRevenueByMonth[k] || 0),
         fill: true,
         borderColor: "#6366f1",
         backgroundColor: "rgba(99,102,241,0.12)",
@@ -417,9 +464,9 @@ function FinanceContent() {
       labels: last6Keys.map(getMonthLabel),
       datasets: [{
         label: "Profit (EGP)",
-        data: last6Keys.map((k) => metrics.profitByMonth[k] || 0),
+        data: last6Keys.map((k) => metrics.modeProfitByMonth[k] || 0),
         backgroundColor: last6Keys.map((k) =>
-          (metrics.profitByMonth[k] || 0) >= 0
+          (metrics.modeProfitByMonth[k] || 0) >= 0
             ? "rgba(16,185,129,0.85)"
             : "rgba(239,68,68,0.85)"
         ),
@@ -432,7 +479,7 @@ function FinanceContent() {
   const insights = useMemo(() => {
     if (!metrics) return [];
     const list = [];
-    const { realRevenueCollected: revenuePeriod, totalExpensesPeriod, expenseByCategory } = metrics;
+    const { modeRevenuePeriod, totalExpensesPeriod, expenseByCategory, modeProfitPeriod } = metrics;
 
     // Top spending category
     const topCat = Object.entries(expenseByCategory).sort((a, b) => b[1] - a[1])[0];
@@ -440,11 +487,11 @@ function FinanceContent() {
       list.push({ icon: "💸", text: `Largest expense category in period: ${topCat[0]} (${topCat[1].toLocaleString()} EGP).`, color: "indigo" });
     }
 
-    // Profit health
-    if (metrics.profitPeriod < 0) {
+    // Profit health (mode-aware)
+    if (modeProfitPeriod < 0) {
       list.push({ icon: "🔴", text: "Selected period is operating at a loss. Review expenses.", color: "rose" });
-    } else if (metrics.profitPeriod > 0) {
-      list.push({ icon: "💚", text: `Profitable period! Net profit is ${metrics.profitPeriod.toLocaleString()} EGP.`, color: "emerald" });
+    } else if (modeProfitPeriod > 0) {
+      list.push({ icon: "💚", text: `Profitable period! Net profit is ${modeProfitPeriod.toLocaleString()} EGP.`, color: "emerald" });
     }
 
     return list.slice(0, 4);
@@ -543,6 +590,25 @@ function FinanceContent() {
               <button onClick={() => setPreset('year')} className="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600 hover:bg-gray-50">This Year</button>
             </div>
 
+            {/* REVENUE MODE SELECTOR */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold uppercase text-gray-400">Revenue Type</label>
+              <div className="relative">
+                <select
+                  value={revenueMode}
+                  onChange={(e) => setRevenueMode(e.target.value)}
+                  className="appearance-none pl-3 pr-8 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs font-bold text-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                  title={REVENUE_MODE_CONFIG[revenueMode]?.description}
+                >
+                  {Object.values(REVENUE_MODES).map((m) => (
+                    <option key={m} value={m}>{REVENUE_MODE_CONFIG[m].icon} {REVENUE_MODE_CONFIG[m].label}</option>
+                  ))}
+                </select>
+                <svg className="w-3 h-3 absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
+              </div>
+              <p className="text-[10px] text-gray-400 max-w-[180px] leading-tight">{REVENUE_MODE_CONFIG[revenueMode]?.description}</p>
+            </div>
+
             <div className="h-8 w-px bg-gray-100 dark:bg-gray-700 hidden sm:block mx-2"></div>
 
             {/* TABS */}
@@ -572,34 +638,36 @@ function FinanceContent() {
           <>
             {/* KPI CARDS */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-              <KpiCard label="Total Revenue" value={metrics?.realRevenueCollected} color="indigo" icon="💰" note={`Online: ${metrics?.collectionsOnline.toLocaleString()} | Cash: ${metrics?.collectionsCash.toLocaleString()}`} />
+              <KpiCard
+                label={REVENUE_MODE_CONFIG[revenueMode].label}
+                value={metrics?.modeRevenuePeriod}
+                color={REVENUE_MODE_CONFIG[revenueMode].color}
+                icon={REVENUE_MODE_CONFIG[revenueMode].icon}
+                note={REVENUE_MODE_CONFIG[revenueMode].description}
+              />
               <KpiCard label="Online Collected" value={metrics?.collectionsOnline} color="purple" icon="💳" note="Total from Instapay" />
-              <KpiCard label="Cash Collected" value={metrics?.collectionsCash} color="emerald" icon="" note="Total from COD/Deposits" />
-              <KpiCard label="Net Profit" value={metrics?.profitPeriod} color={(metrics?.profitPeriod || 0) >= 0 ? "emerald" : "rose"} icon="📊" note={`Expenses: ${(metrics?.totalExpensesPeriod || 0).toLocaleString()} EGP`} />
+              <KpiCard label="Cash Collected" value={metrics?.collectionsCash} color="emerald" icon="💵" note="Total from COD/Deposits" />
+              <KpiCard label="Net Profit" value={metrics?.modeProfitPeriod} color={(metrics?.modeProfitPeriod || 0) >= 0 ? "emerald" : "rose"} icon="📊" note={`Expenses: ${(metrics?.totalExpensesPeriod || 0).toLocaleString()} EGP`} />
             </div>
 
             {/* PERIOD SUMMARY BANNER */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xs font-black uppercase tracking-widest text-gray-400">Selected Period Summary</h2>
-                <div className="flex items-center gap-4 text-[10px] font-bold text-gray-500 uppercase">
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-500"></span> Online</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Cash</span>
-                </div>
+                <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
+                  {REVENUE_MODE_CONFIG[revenueMode].icon} {REVENUE_MODE_CONFIG[revenueMode].shortLabel}
+                </span>
               </div>
               <div className="grid grid-cols-3 divide-x divide-gray-100 dark:divide-gray-800">
                 <div className="px-4 first:pl-0">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">Total Collected</p>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</p>
                   <p className="text-2xl font-black text-indigo-600">
-                    {metrics?.realRevenueCollected.toLocaleString()} <span className="text-sm font-normal text-gray-400">EGP</span>
+                    {(metrics?.modeRevenuePeriod || 0).toLocaleString()} <span className="text-sm font-normal text-gray-400">EGP</span>
                   </p>
-                  <div className="mt-2 flex items-center gap-3 text-[10px] font-bold">
-                    <span className="text-purple-600">Online: {metrics?.collectionsOnline.toLocaleString()}</span>
-                    <span className="text-emerald-600">Cash: {metrics?.collectionsCash.toLocaleString()}</span>
-                  </div>
+                  <p className="text-[10px] text-gray-400 mt-1 leading-tight">{REVENUE_MODE_CONFIG[revenueMode].description}</p>
                 </div>
                 <SummaryFigure label="Total Expenses" value={metrics?.totalExpensesPeriod} color="rose" />
-                <SummaryFigure label="Net Profit" value={metrics?.profitPeriod} color={(metrics?.profitPeriod || 0) >= 0 ? "emerald" : "rose"} />
+                <SummaryFigure label="Net Profit" value={metrics?.modeProfitPeriod} color={(metrics?.modeProfitPeriod || 0) >= 0 ? "emerald" : "rose"} />
               </div>
             </div>
 
@@ -608,7 +676,7 @@ function FinanceContent() {
               {/* Revenue over time */}
               <div className="lg:col-span-2 bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Revenue Over Time</h3>
-                <p className="text-xs text-gray-400 mb-4">Last 6 months</p>
+                <p className="text-xs text-gray-400 mb-4">Last 6 months · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
                 <div className="h-64">
                   {revenueChartData ? (
                     <Line data={revenueChartData} options={lineOpts} />
@@ -635,7 +703,7 @@ function FinanceContent() {
             {/* Profit Trend */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
               <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Profit Trend</h3>
-              <p className="text-xs text-gray-400 mb-4">Last 6 months — green = profit, red = loss</p>
+              <p className="text-xs text-gray-400 mb-4">Last 6 months — green = profit, red = loss · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
               <div className="h-56">
                 {profitChartData ? (
                   <Bar data={profitChartData} options={barOpts} />
@@ -647,28 +715,31 @@ function FinanceContent() {
 
             {/* MONTHLY REPORTS */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm mb-8">
-              <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800">
+              <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white">Monthly Reports</h3>
+                <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
+                  {REVENUE_MODE_CONFIG[revenueMode].icon} {REVENUE_MODE_CONFIG[revenueMode].shortLabel}
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[500px] text-left">
                   <thead>
                     <tr className="bg-gray-50/80 dark:bg-gray-800/50">
                       <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Month</th>
-                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Revenue</th>
+                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Revenue ({REVENUE_MODE_CONFIG[revenueMode].shortLabel})</th>
                       <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Expenses</th>
                       <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Net Profit</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-                    {[...(metrics?.monthlyReports || [])].reverse().map((row) => (
+                    {[...(metrics?.modeMonthlyReports || [])].reverse().map((row) => (
                       <tr key={row.key} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
                         <td className="px-6 py-4 text-sm font-semibold text-gray-900 dark:text-white">{row.label}</td>
-                        <td className="px-6 py-4 text-sm text-right text-indigo-600 dark:text-indigo-400 font-bold">{row.revenue.toLocaleString()} <span className="text-gray-400 font-normal">EGP</span></td>
+                        <td className="px-6 py-4 text-sm text-right text-indigo-600 dark:text-indigo-400 font-bold">{Math.round(row.revenue).toLocaleString()} <span className="text-gray-400 font-normal">EGP</span></td>
                         <td className="px-6 py-4 text-sm text-right text-rose-600 dark:text-rose-400 font-bold">{row.expenses.toLocaleString()} <span className="text-gray-400 font-normal">EGP</span></td>
                         <td className="px-6 py-4 text-sm text-right font-black">
                           <span className={row.profit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
-                            {row.profit >= 0 ? "+" : ""}{row.profit.toLocaleString()} EGP
+                            {row.profit >= 0 ? "+" : ""}{Math.round(row.profit).toLocaleString()} EGP
                           </span>
                         </td>
                       </tr>

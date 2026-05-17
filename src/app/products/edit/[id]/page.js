@@ -33,6 +33,7 @@ export default function EditProductPage() {
     category: "",
     price: "",
     originalPrice: "",
+    cost: "",
     status: "active",
     isBestSeller: false,
   });
@@ -62,6 +63,7 @@ export default function EditProductPage() {
           category: data.category || "",
           price: data.price || "",
           originalPrice: data.originalPrice || "",
+          cost: data.cost || "",
           status: data.status || "active",
           isBestSeller: data.isBestSeller || false,
         });
@@ -136,6 +138,7 @@ export default function EditProductPage() {
         ...form,
         price: Number(form.price),
         originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
+        cost: form.cost ? Number(form.cost) : null,
         variants,
         images: updatedImages,
         updatedAt: serverTimestamp(),
@@ -147,7 +150,10 @@ export default function EditProductPage() {
       const changes = {};
       Object.keys(form).forEach(key => {
         if (originalData?.[key] !== form[key]) {
-          changes[key] = { from: originalData?.[key], to: form[key] };
+          changes[key] = { 
+            from: originalData?.[key] === undefined ? null : originalData[key], 
+            to: form[key] === undefined ? null : form[key] 
+          };
         }
       });
 
@@ -226,7 +232,7 @@ export default function EditProductPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Sale Price (EGP)</label>
               <input
@@ -244,6 +250,16 @@ export default function EditProductPage() {
                 onChange={(e) => setForm({ ...form, originalPrice: e.target.value })}
                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
                 placeholder="Optional"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product Cost / Wholesale (EGP)</label>
+              <input
+                type="number"
+                value={form.cost}
+                onChange={(e) => setForm({ ...form, cost: e.target.value })}
+                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
+                placeholder="Purchase cost to calculate net profit"
               />
             </div>
           </div>

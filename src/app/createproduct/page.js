@@ -34,6 +34,7 @@ function CreateProductContent() {
     description: "",
     category: "",
     price: "",
+    cost: "",
     status: "active",
     isBestSeller: false,
   });
@@ -170,6 +171,7 @@ function CreateProductContent() {
         description: form.description,
         category: form.category,
         price: Number(form.price),
+        cost: form.cost ? Number(form.cost) : 0,
         status: form.status,
         isBestSeller: form.isBestSeller,
         images: uploadedImages,
@@ -231,14 +233,29 @@ function CreateProductContent() {
         ))}
       </select>
 
-      {/* PRICE */}
-      <input
-        type="number"
-        placeholder="Price"
-        className="w-full border p-3 rounded mb-6"
-        value={form.price}
-        onChange={e => setForm({ ...form, price: e.target.value })}
-      />
+      {/* PRICING */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Sale Price (EGP) *</label>
+          <input
+            type="number"
+            placeholder="Sale Price"
+            className="w-full border p-3 rounded"
+            value={form.price}
+            onChange={e => setForm({ ...form, price: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Product Cost / Wholesale (EGP)</label>
+          <input
+            type="number"
+            placeholder="Purchase Cost"
+            className="w-full border p-3 rounded"
+            value={form.cost}
+            onChange={e => setForm({ ...form, cost: e.target.value })}
+          />
+        </div>
+      </div>
       {/* STATUS */}
       <div className="mb-4">
         <label className="block text-sm mb-2 font-medium">
