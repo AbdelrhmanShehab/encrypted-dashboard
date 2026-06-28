@@ -243,6 +243,63 @@ function OrdersContent() {
     }
   };
 
+  /* PARTIAL RETURN LOGIC */
+  const [showReturnModal, setShowReturnModal] = useState(false);
+  const [returnQtys, setReturnQtys] = useState({});
+
+  const openReturnModal = () => {
+    const initialQtys = {};
+    selectedOrder.items.forEach(item => {
+      initialQtys[item.variantId] = 0;
+    });
+    setReturnQtys(initialQtys);
+    setShowReturnModal(true);
+  };
+
+  const submitPartialReturn = async () => {
+    const hasReturns = Object.values(returnQtys).some(q => q > 0);
+    if (!hasReturns) {
+      alert("No quantities selected for return.");
+      return;
+    }
+
+    if (!confirm("Are you sure you want to process this partial return? The stock will be restored and totals will be updated.")) return;
+
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ 
+          orderId: selectedOrder.id, 
+          action: 'partial_return',
+          returns: returnQtys,
+          user: {
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName,
+            role: user.role || 'user'
+          }
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Server returned ${response.status}`);
+      }
+
+      alert("Partial return processed successfully. Wait a moment for data to refresh.");
+      setShowReturnModal(false);
+      // We will let Firestore snapshot listener update the UI
+    } catch (error) {
+      console.error("❌ Error processing partial return:", error);
+      alert(`Error processing partial return: ${error.message}`);
+    }
+  };
+
 
   return (
     <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
@@ -357,6 +414,68 @@ function OrdersContent() {
           confirmTotalCollected={confirmTotalCollected}
           deleteOrder={deleteOrder}
         />
+      )}
+      {/* PARTIAL RETURN MODAL */}
+      {showReturnModal && selectedOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Partial Return</h2>
+              <button onClick={() => setShowReturnModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            
+            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+              <p className="text-sm text-gray-500 mb-4">
+                Select the quantity of each item to return. Stock will be restored automatically.
+              </p>
+              {selectedOrder.items.map((item, i) => {
+                const currentReturned = item.returnedQty || 0;
+                const maxReturnable = item.qty - currentReturned;
+                return (
+                  <div key={i} className="flex items-center justify-between gap-4 p-3 border border-gray-100 dark:border-gray-800 rounded-xl">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{item.title}</p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        Ordered: {item.qty} | Returned so far: {currentReturned}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-gray-500">Return:</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={maxReturnable}
+                        value={returnQtys[item.variantId] ?? 0}
+                        onChange={(e) => {
+                          const val = Math.min(maxReturnable, Math.max(0, parseInt(e.target.value) || 0));
+                          setReturnQtys(prev => ({ ...prev, [item.variantId]: val }));
+                        }}
+                        className="w-16 px-2 py-1 border border-gray-200 dark:border-gray-700 rounded text-center text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 dark:bg-gray-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="p-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3">
+              <button
+                onClick={() => setShowReturnModal(false)}
+                className="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitPartialReturn}
+                className="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shadow-sm"
+              >
+                Process Return
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );
@@ -522,6 +641,14 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                   >
                     Cancel Order
                   </button>
+                  {(order.status === "delivered" || order.status === "shipped") && (
+                    <button
+                      onClick={openReturnModal}
+                      className="px-4 py-2 bg-rose-100 text-rose-700 rounded-lg text-xs font-bold hover:bg-rose-200 transition-colors cursor-pointer h-10 min-w-[120px] dark:bg-rose-900/30 dark:text-rose-400"
+                    >
+                      Partial Return
+                    </button>
+                  )}
                 </div>
               </section>
             </div>
@@ -570,8 +697,20 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white">x{item.qty}</p>
-                      <p className="text-xs text-gray-400 mt-0.5 dark:text-gray-500">{(item.price * item.qty).toLocaleString()} EGP</p>
+                      <p className="text-xs font-bold text-gray-900 dark:text-white">
+                        x{item.qty} 
+                        {item.returnedQty > 0 && <span className="text-rose-500 ml-1">(-{item.returnedQty} returned)</span>}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5 dark:text-gray-500">
+                        {item.returnedQty > 0 ? (
+                          <>
+                            <span className="line-through mr-1 text-gray-300">{(item.price * item.qty).toLocaleString()}</span>
+                            {(item.price * (item.qty - item.returnedQty)).toLocaleString()} EGP
+                          </>
+                        ) : (
+                          `${(item.price * item.qty).toLocaleString()} EGP`
+                        )}
+                      </p>
                     </div>
                   </div>
                 ))}

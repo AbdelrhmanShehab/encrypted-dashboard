@@ -52,7 +52,8 @@ function getOrderProductCosts(order, productCostMap = {}) {
     (sum, item) => {
       // First check if the item has cost embedded, else lookup in the productCostMap
       const itemCost = Number(item.cost) || Number(productCostMap[item.productId]) || 0;
-      return sum + itemCost * (item.qty || 1);
+      const effectiveQty = Math.max(0, (item.qty || 1) - (item.returnedQty || 0));
+      return sum + itemCost * effectiveQty;
     },
     0
   );

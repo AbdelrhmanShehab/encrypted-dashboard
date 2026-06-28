@@ -4,9 +4,6 @@ import { sendOrderConfirmationEmail, sendOrderStatusUpdateEmail, sendPaymentConf
 import { verifyAuth } from '../../../utils/authMiddleware';
 
 export async function POST(request) {
-  const user = await verifyAuth(request);
-  if (user instanceof NextResponse) return user;
-
   try {
     const orderData = await request.json();
     const db = getAdminDb();
@@ -131,7 +128,7 @@ export async function PATCH(request) {
   if (authUser instanceof NextResponse) return authUser;
 
   try {
-    const { orderId, status, paymentPaid, paymentFullyPaid, message } = await request.json();
+    const { orderId, status, paymentPaid, paymentFullyPaid, message, action, returns } = await request.json();
 
     if (!orderId) {
       return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
@@ -152,6 +149,67 @@ export async function PATCH(request) {
       const orderData = orderSnap.data();
       orderDataSnapshot = orderData; // store for emails/logs outside transaction
       const updates = { updatedAt: new Date() };
+
+      // Handle Partial Return
+      if (action === 'partial_return' && returns) {
+        const items = orderData.items || [];
+        let newSubtotal = 0;
+        let returnOccurred = false;
+        const productUpdates = {}; 
+
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const retQty = Number(returns[item.variantId]) || 0;
+          
+          if (retQty > 0) {
+            const currentReturned = item.returnedQty || 0;
+            const maxReturnable = item.qty - currentReturned;
+            
+            if (retQty > maxReturnable) {
+               throw new Error(`Cannot return ${retQty} of ${item.title}. Max returnable is ${maxReturnable}`);
+            }
+            
+            items[i].returnedQty = currentReturned + retQty;
+            returnOccurred = true;
+
+            if (item.productId && item.variantId) {
+              if (!productUpdates[item.productId]) {
+                const pSnap = await transaction.get(db.collection('products').doc(item.productId));
+                if (pSnap.exists) productUpdates[item.productId] = pSnap.data();
+              }
+              const pData = productUpdates[item.productId];
+              if (pData) {
+                pData.variants = (pData.variants || []).map(v => 
+                  v.id === item.variantId ? { ...v, stock: (v.stock || 0) + retQty } : v
+                );
+              }
+            }
+          }
+          
+          const effectiveQty = item.qty - (items[i].returnedQty || 0);
+          newSubtotal += item.price * effectiveQty;
+        }
+
+        if (returnOccurred) {
+          updates.items = items;
+          const discount = orderData.totals?.discount || 0;
+          const shipping = orderData.totals?.shipping || 0;
+          updates['totals.subtotal'] = newSubtotal;
+          updates['totals.total'] = Math.max(0, newSubtotal + shipping - discount);
+          
+          messages.push('Processed partial return and restored stock');
+
+          for (const [pId, pData] of Object.entries(productUpdates)) {
+            if (pData) {
+               pData.totalStock = pData.variants.reduce((sum, v) => sum + (v.stock || 0), 0);
+               transaction.update(db.collection('products').doc(pId), {
+                 variants: pData.variants,
+                 totalStock: pData.totalStock
+               });
+            }
+          }
+        }
+      }
 
       // Handle Status Update
       if (status && status !== orderData.status) {
@@ -297,11 +355,19 @@ export async function PATCH(request) {
     // Activity Logging
     if (authUser) {
       try {
+        let actionStr = status ? 'Updated Order Status' : 'Updated Payment Status';
+        let detailStr = status
+          ? `Changed order #${orderId.slice(0, 6).toUpperCase()} status to ${status}`
+          : `Marked order #${orderId.slice(0, 6).toUpperCase()} as ${paymentPaid ? 'paid' : 'unpaid'}`;
+          
+        if (action === 'partial_return') {
+          actionStr = 'Partial Return';
+          detailStr = `Processed partial return for order #${orderId.slice(0, 6).toUpperCase()}`;
+        }
+
         await db.collection('activity_logs').add({
-          action: status ? 'Updated Order Status' : 'Updated Payment Status',
-          details: status
-            ? `Changed order #${orderId.slice(0, 6).toUpperCase()} status to ${status}`
-            : `Marked order #${orderId.slice(0, 6).toUpperCase()} as ${paymentPaid ? 'paid' : 'unpaid'}`,
+          action: actionStr,
+          details: detailStr,
           user: {
             uid: authUser.uid,
             email: authUser.email,
