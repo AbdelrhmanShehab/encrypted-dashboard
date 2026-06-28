@@ -28,10 +28,16 @@ export async function POST(request) {
         }
       }
 
-      // 2. Validate stock and prepare updates
+      // 2. Validate stock, calculate totals, and prepare updates
+      let calculatedSubtotal = 0;
+
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         if (!item.productId || !item.variantId) continue;
+
+        if (!Number.isInteger(item.qty) || item.qty <= 0) {
+          throw new Error(`Invalid quantity for ${item.title}`);
+        }
 
         const product = productDocs[item.productId];
         if (!product) {
@@ -57,9 +63,34 @@ export async function POST(request) {
           throw new Error(`Variant ${item.variantId} not found in product ${item.productId}`);
         }
 
-        // Snapshot cost
+        // Snapshot cost and fix price to server value
         items[i].cost = Number(product.data.cost) || 0;
+        items[i].price = Number(product.data.price) || 0;
+        calculatedSubtotal += items[i].price * item.qty;
       }
+
+      // 2b. Validate Financial Totals
+      const clientTotals = orderData.totals || {};
+      const clientShipping = Number(clientTotals.shipping) || 0;
+      const clientDiscount = Number(clientTotals.discount) || 0;
+      
+      if (clientShipping < 0 || clientDiscount < 0) {
+        throw new Error("Invalid shipping or discount amount");
+      }
+      
+      const expectedTotal = Math.max(0, calculatedSubtotal + clientShipping - clientDiscount);
+      const clientTotal = Number(clientTotals.total) || 0;
+
+      if (Math.abs(expectedTotal - clientTotal) > 0.01) {
+        throw new Error(`Total mismatch. Server calculated: ${expectedTotal}, Client sent: ${clientTotal}`);
+      }
+
+      orderData.totals = {
+        subtotal: calculatedSubtotal,
+        shipping: clientShipping,
+        discount: clientDiscount,
+        total: expectedTotal
+      };
 
       // 3. Perform all writes
       for (const pId in productDocs) {

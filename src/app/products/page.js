@@ -151,12 +151,27 @@ function ProductsContent() {
   const deleteProduct = async () => {
     if (!productToDelete) return;
 
-    const productToDeleteTitle = products.find(p => p.id === productToDelete)?.title || "Unknown Product";
-    await updateDoc(doc(db, "products", productToDelete), { isArchived: true, archivedAt: serverTimestamp() });
-    await logActivity("Archived Product", `Archived product: ${productToDeleteTitle}`, user);
-    setProductToDelete(null);
-    fetchProducts();
-    fetchStats();
+    try {
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch(`/api/products/${productToDelete}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to archive product');
+      }
+
+      setProductToDelete(null);
+      fetchProducts();
+      fetchStats();
+    } catch (err) {
+      console.error(err);
+      alert(err.message || 'Error archiving product');
+    }
   };
 
   /* ---------------- FILTER ---------------- */

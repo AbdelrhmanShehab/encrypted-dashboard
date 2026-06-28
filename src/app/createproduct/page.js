@@ -162,12 +162,8 @@ function CreateProductContent() {
       setSaving(true);
 
       const uploadedImages = await uploadImages();
-      const totalStock = variants.reduce(
-        (sum, v) => sum + v.stock,
-        0
-      );
 
-      await addDoc(collection(db, "products"), {
+      const payload = {
         title: form.title,
         description: form.description,
         category: form.category,
@@ -177,18 +173,28 @@ function CreateProductContent() {
         isBestSeller: form.isBestSeller,
         images: uploadedImages,
         variants,
-        totalStock, // ✅ ADD THIS
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      };
+
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch('/api/products', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
       });
 
-      await logActivity("Created Product", `Added new product: ${form.title}`, user);
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to create product via API');
+      }
 
       router.push("/products");
 
     } catch (err) {
       console.error(err);
-      setError("Failed to create product");
+      setError(err.message || "Failed to create product");
     } finally {
       setSaving(false);
     }
@@ -256,6 +262,11 @@ function CreateProductContent() {
             onChange={e => setForm({ ...form, cost: e.target.value })}
           />
         </div>
+        {Number(form.price) > 0 && Number(form.cost) > 0 && Number(form.price) < Number(form.cost) && (
+          <div className="col-span-1 md:col-span-2 text-amber-600 bg-amber-50 p-3 rounded text-sm font-semibold flex items-center gap-2">
+            ⚠️ Warning: The selling price is lower than the product cost.
+          </div>
+        )}
       </div>
       {/* STATUS */}
       <div className="mb-4">

@@ -59,44 +59,96 @@ function CategoriesContent() {
   const addCategory = async () => {
     if (!name.trim()) return;
     setLoading(true);
-    let imageUrl = "";
-    if (imageFile) {
-      const imgRef = ref(storage, `categories/${Date.now()}-${imageFile.name}`);
-      await uploadBytes(imgRef, imageFile);
-      imageUrl = await getDownloadURL(imgRef);
+    try {
+      let imageUrl = "";
+      if (imageFile) {
+        const imgRef = ref(storage, `categories/${Date.now()}-${imageFile.name}`);
+        await uploadBytes(imgRef, imageFile);
+        imageUrl = await getDownloadURL(imgRef);
+      }
+      
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name, image: imageUrl })
+      });
+      
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || 'Failed to create category');
+        return;
+      }
+      
+      setName("");
+      setImageFile(null);
+      fetchData();
+    } catch (error) {
+      console.error(error);
+      alert('Error creating category');
+    } finally {
+      setLoading(false);
     }
-    await addDoc(collection(db, "categories"), {
-      name,
-      slug: name.toLowerCase().replace(/\s+/g, "-"),
-      image: imageUrl,
-      createdAt: serverTimestamp(),
-    });
-    setName("");
-    setImageFile(null);
-    fetchData();
   };
 
   const saveEdit = async (cat) => {
-    let imageUrl = cat.image || "";
-    if (editImageFile) {
-      const imgRef = ref(storage, `categories/${Date.now()}-${editImageFile.name}`);
-      await uploadBytes(imgRef, editImageFile);
-      imageUrl = await getDownloadURL(imgRef);
+    try {
+      let imageUrl = cat.image || "";
+      if (editImageFile) {
+        const imgRef = ref(storage, `categories/${Date.now()}-${editImageFile.name}`);
+        await uploadBytes(imgRef, editImageFile);
+        imageUrl = await getDownloadURL(imgRef);
+      }
+      
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch(`/api/categories/${cat.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: editName, image: imageUrl })
+      });
+      
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || 'Failed to update category');
+        return;
+      }
+      
+      setEditingId(null);
+      fetchData();
+    } catch (error) {
+      console.error(error);
+      alert('Error updating category');
     }
-    await updateDoc(doc(db, "categories", cat.id), {
-      name: editName,
-      slug: editName.toLowerCase().replace(/\s+/g, "-"),
-      image: imageUrl,
-      updatedAt: serverTimestamp(),
-    });
-    setEditingId(null);
-    fetchData();
   };
 
   const deleteCategory = async (id) => {
     if (!confirm("Delete this category?")) return;
-    await deleteDoc(doc(db, "categories", id));
-    fetchData();
+    try {
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch(`/api/categories/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || 'Failed to delete category');
+        return;
+      }
+      
+      fetchData();
+    } catch (error) {
+      console.error(error);
+      alert('Error deleting category');
+    }
   };
 
   return (

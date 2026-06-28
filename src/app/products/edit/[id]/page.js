@@ -137,29 +137,32 @@ export default function EditProductPage() {
       const updatedImages = [...images, ...uploaded];
 
       const updateData = {
-        ...form,
+        title: form.title,
+        description: form.description,
+        category: form.category,
         price: Number(form.price),
         originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
         cost: form.cost ? Number(form.cost) : null,
+        status: form.status,
+        isBestSeller: form.isBestSeller,
         variants,
         images: updatedImages,
-        updatedAt: serverTimestamp(),
       };
 
-      await updateDoc(doc(db, "products", id), updateData);
-
-      // Log changes
-      const changes = {};
-      Object.keys(form).forEach(key => {
-        if (originalData?.[key] !== form[key]) {
-          changes[key] = { 
-            from: originalData?.[key] === undefined ? null : originalData[key], 
-            to: form[key] === undefined ? null : form[key] 
-          };
-        }
+      const token = user ? await user.getIdToken() : '';
+      const res = await fetch(`/api/products/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(updateData)
       });
 
-      await logActivity("Updated Product", `Edited product: ${form.title}`, user, changes);
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to update product via API');
+      }
 
       router.push("/products");
 
@@ -264,6 +267,11 @@ export default function EditProductPage() {
                 placeholder="Purchase cost to calculate net profit"
               />
             </div>
+            {Number(form.price) > 0 && Number(form.cost) > 0 && Number(form.price) < Number(form.cost) && (
+              <div className="md:col-span-3 text-amber-600 bg-amber-50 p-3 rounded text-sm font-semibold flex items-center gap-2">
+                ⚠️ Warning: The selling price is lower than the product cost.
+              </div>
+            )}
           </div>
 
           {/* STATUS & BEST SELLER */}
