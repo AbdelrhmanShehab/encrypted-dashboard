@@ -8,6 +8,8 @@ import { db } from "../../firebaseConfig";
 import {
   collection,
   deleteDoc,
+  updateDoc,
+  serverTimestamp,
   doc,
   query,
   orderBy,
@@ -117,7 +119,7 @@ function ProductsContent() {
           price: Number(data.price || 0),
           createdAt: data.createdAt || null,
         };
-      });
+      }).filter(p => !p.isArchived);
 
       setProducts(docs);
       setFirstDoc(snap.docs[0]);
@@ -150,8 +152,8 @@ function ProductsContent() {
     if (!productToDelete) return;
 
     const productToDeleteTitle = products.find(p => p.id === productToDelete)?.title || "Unknown Product";
-    await deleteDoc(doc(db, "products", productToDelete));
-    await logActivity("Deleted Product", `Removed product: ${productToDeleteTitle}`, user);
+    await updateDoc(doc(db, "products", productToDelete), { isArchived: true, archivedAt: serverTimestamp() });
+    await logActivity("Archived Product", `Archived product: ${productToDeleteTitle}`, user);
     setProductToDelete(null);
     fetchProducts();
     fetchStats();

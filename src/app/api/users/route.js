@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "../../../firebaseAdmin";
+import { verifyAuth } from "../../../utils/authMiddleware";
 
-export async function GET() {
+export async function GET(request) {
+    const authUser = await verifyAuth(request);
+    if (authUser instanceof NextResponse) return authUser;
+    
+    // Check if admin
+    if (authUser.role !== 'admin') {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     try {
         const auth = getAdminAuth();
         const db = getAdminDb();
@@ -42,6 +51,14 @@ export async function GET() {
 }
 
 export async function DELETE(request) {
+    const authUser = await verifyAuth(request);
+    if (authUser instanceof NextResponse) return authUser;
+    
+    // Check if admin
+    if (authUser.role !== 'admin') {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     try {
         const { searchParams } = new URL(request.url);
         const uid = searchParams.get("id");

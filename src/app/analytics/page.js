@@ -21,6 +21,7 @@ import TitlePage from "../../components/TitlePage";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter } from "next/navigation";
 import RoleGuard from "../../components/RoleGuard";
+import { calculateRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
 
 ChartJS.register(
   ArcElement,
@@ -108,11 +109,15 @@ function AnalyticsContent() {
     const previousOrders = allOrders.filter(o => o.createdAt >= prevStartDate && o.createdAt < startDate);
 
     // Financial Metrics
-    const revenue = currentOrders.filter(o => o.status !== "cancelled").reduce((sum, o) => sum + (o.totals?.total || 0), 0);
-    const prevRevenue = previousOrders.filter(o => o.status !== "cancelled").reduce((sum, o) => sum + (o.totals?.total || 0), 0);
+    const revenue = calculateRevenue(currentOrders, REVENUE_MODES.GROSS);
+    const prevRevenue = calculateRevenue(previousOrders, REVENUE_MODES.GROSS);
     
-    const aov = currentOrders.length ? revenue / currentOrders.length : 0;
-    const prevAov = previousOrders.length ? prevRevenue / previousOrders.length : 0;
+    // We only want to divide by valid orders for AOV
+    const validCurrentOrdersCount = currentOrders.filter(o => o.status !== "cancelled" && o.status !== "payment_rejected").length;
+    const validPreviousOrdersCount = previousOrders.filter(o => o.status !== "cancelled" && o.status !== "payment_rejected").length;
+
+    const aov = validCurrentOrdersCount ? revenue / validCurrentOrdersCount : 0;
+    const prevAov = validPreviousOrdersCount ? prevRevenue / validPreviousOrdersCount : 0;
 
     const growth = prevRevenue ? ((revenue - prevRevenue) / prevRevenue) * 100 : 0;
     const orderGrowth = previousOrders.length ? ((currentOrders.length - previousOrders.length) / previousOrders.length) * 100 : 0;

@@ -9,6 +9,7 @@ import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
 import Image from "next/image";
 import { formatDistanceToNow } from "date-fns";
+import { calculateRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
 
 import RoleGuard from "../../components/RoleGuard";
 
@@ -67,17 +68,15 @@ function DashboardContent() {
     limit(5)
   );
 
-  // Fetch all orders (limited to 200) for revenue + low stock KPIs
+  // Fetch all orders for revenue + low stock KPIs
   const ordersForMetricsQuery = query(
     collection(db, "orders"),
-    orderBy("createdAt", "desc"),
-    limit(200)
+    orderBy("createdAt", "desc")
   );
 
   const productsForMetricsQuery = query(
     collection(db, "products"),
-    orderBy("createdAt", "desc"),
-    limit(200)
+    orderBy("createdAt", "desc")
   );
 
   // LIVE STATS QUERIES
@@ -106,15 +105,12 @@ function DashboardContent() {
   if (!user) return null;
 
   /* ---------------- METRICS (memoized) ---------------- */
-  const revenue = ordersSnap?.docs.reduce(
-    (sum, doc) => {
-      const data = doc.data();
-      // Only count non-cancelled/rejected orders in revenue
-      if (data.status === 'cancelled' || data.status === 'payment_rejected') return sum;
-      return sum + (data.totals?.total || 0);
-    },
-    0
-  ) ?? 0;
+  const revenue = useMemo(() => {
+    if (!ordersSnap) return 0;
+    const orders = ordersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    // Using GROSS revenue by default for the dashboard
+    return calculateRevenue(orders, REVENUE_MODES.GROSS);
+  }, [ordersSnap]);
 
   const lowStockCount = productsSnap?.docs.filter((doc) => {
     const variants = doc.data().variants || [];

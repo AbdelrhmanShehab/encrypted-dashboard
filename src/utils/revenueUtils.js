@@ -87,6 +87,7 @@ export function getOrderRevenue(order, mode, productCostMap = {}) {
   if (!isValidOrder(order)) return 0;
 
   const total        = order.totals?.total || 0;
+  const shippingCost = order.totals?.shipping || 0;
   const productCosts = getOrderProductCosts(order, productCostMap);
 
   switch (mode) {
@@ -94,14 +95,14 @@ export function getOrderRevenue(order, mode, productCostMap = {}) {
       return total;
 
     case REVENUE_MODES.OPERATIONAL:
-      // Full order value minus per-item purchase costs.
+      // Full order value minus per-item purchase costs and shipping.
       // Includes COD not yet collected (expected earnings).
-      return Math.max(0, total - productCosts);
+      return Math.max(0, total - productCosts - shippingCost);
 
     case REVENUE_MODES.NET_COLLECTED: {
       const collected = getCollectedAmount(order);
       if (collected === 0) return 0;
-      return Math.max(0, collected - productCosts);
+      return Math.max(0, collected - productCosts - shippingCost);
     }
 
     default:

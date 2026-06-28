@@ -1,28 +1,100 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../firebaseAdmin';
 import { sendOrderConfirmationEmail, sendOrderStatusUpdateEmail, sendPaymentConfirmationEmail } from '../../../utils/emailService';
+import { verifyAuth } from '../../../utils/authMiddleware';
 
 export async function POST(request) {
+  const user = await verifyAuth(request);
+  if (user instanceof NextResponse) return user;
+
   try {
     const orderData = await request.json();
     const db = getAdminDb();
+    
+    const orderRef = db.collection('orders').doc();
+    const orderId = orderRef.id;
 
-    // Add server-side timestamps
-    const orderWithTimestamp = {
-      ...orderData,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      status: orderData.status || 'pending'
-    };
+    // Use a transaction for stock deduction and cost snapshotting
+    await db.runTransaction(async (transaction) => {
+      const items = orderData.items || [];
+      const productDocs = {};
 
-    const docRef = await db.collection('orders').add(orderWithTimestamp);
-    const orderId = docRef.id;
+      // 1. Read all products first
+      for (const item of items) {
+        if (!item.productId) continue;
+        if (!productDocs[item.productId]) {
+          const pRef = db.collection('products').doc(item.productId);
+          const pSnap = await transaction.get(pRef);
+          if (pSnap.exists) {
+            productDocs[item.productId] = { ref: pRef, data: pSnap.data() };
+          }
+        }
+      }
+
+      // 2. Validate stock and prepare updates
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (!item.productId || !item.variantId) continue;
+
+        const product = productDocs[item.productId];
+        if (!product) {
+          throw new Error(`Product ${item.productId} not found`);
+        }
+
+        let variantFound = false;
+        const variants = product.data.variants || [];
+        
+        for (let v of variants) {
+          if (v.id === item.variantId) {
+            variantFound = true;
+            if ((v.stock || 0) < item.qty) {
+              throw new Error(`Insufficient stock for ${item.title}`);
+            }
+            v.stock -= item.qty; // Deduct stock
+            product.data.totalStock = (product.data.totalStock || 0) - item.qty;
+            break;
+          }
+        }
+
+        if (!variantFound) {
+          throw new Error(`Variant ${item.variantId} not found in product ${item.productId}`);
+        }
+
+        // Snapshot cost
+        items[i].cost = Number(product.data.cost) || 0;
+      }
+
+      // 3. Perform all writes
+      for (const pId in productDocs) {
+        const { ref, data } = productDocs[pId];
+        transaction.update(ref, {
+          variants: data.variants,
+          totalStock: data.totalStock
+        });
+      }
+
+      const orderWithTimestamp = {
+        ...orderData,
+        items, // updated items with cost snapshot
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        status: orderData.status || 'pending',
+        isArchived: false
+      };
+
+      transaction.set(orderRef, orderWithTimestamp);
+      
+      // Store on request object to send email after transaction
+      orderData.finalOrderForEmail = orderWithTimestamp;
+    });
 
     // Send confirmation email
-    try {
-      await sendOrderConfirmationEmail({ id: orderId, ...orderWithTimestamp });
-    } catch (emailError) {
-      console.error('📧 [API/Orders] Failed to send confirmation email:', emailError);
+    if (orderData.finalOrderForEmail) {
+      try {
+        await sendOrderConfirmationEmail({ id: orderId, ...orderData.finalOrderForEmail });
+      } catch (emailError) {
+        console.error('📧 [API/Orders] Failed to send confirmation email:', emailError);
+      }
     }
 
     // Clear leads for this customer and products
@@ -50,13 +122,213 @@ export async function POST(request) {
 
   } catch (error) {
     console.error('❌ [API/Orders] POST Error:', error);
-    return NextResponse.json({ error: 'Failed to create order' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Failed to create order' }, { status: 500 });
   }
 }
 
 export async function PATCH(request) {
+  const authUser = await verifyAuth(request);
+  if (authUser instanceof NextResponse) return authUser;
+
   try {
-    const { orderId, status, paymentPaid, paymentFullyPaid, user, message } = await request.json();
+    const { orderId, status, paymentPaid, paymentFullyPaid, message } = await request.json();
+
+    if (!orderId) {
+      return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
+    }
+
+    const db = getAdminDb();
+    const orderRef = db.collection('orders').doc(orderId);
+    
+    let orderDataSnapshot = null;
+    const messages = [];
+
+    await db.runTransaction(async (transaction) => {
+      const orderSnap = await transaction.get(orderRef);
+      if (!orderSnap.exists) {
+        throw new Error('Order not found');
+      }
+
+      const orderData = orderSnap.data();
+      orderDataSnapshot = orderData; // store for emails/logs outside transaction
+      const updates = { updatedAt: new Date() };
+
+      // Handle Status Update
+      if (status && status !== orderData.status) {
+        // Validation: Prevent editing delivered orders unless admin
+        if (orderData.status === 'delivered' && status !== 'delivered') {
+          if (!authUser || authUser.role !== 'admin') {
+             throw new Error('Cannot change status of a delivered order. Admin authorization required.');
+          }
+        }
+
+        // STOCK LOGIC: IF ANY -> CANCELLED (Restore stock)
+        if (status === "cancelled" && orderData.status !== "cancelled") {
+          const items = orderData.items || [];
+          for (const item of items) {
+            if (!item.productId || !item.variantId) continue;
+            const productRef = db.collection('products').doc(item.productId);
+            const productSnap = await transaction.get(productRef);
+            if (productSnap.exists) {
+              const product = productSnap.data();
+              const variants = product.variants || [];
+              const updatedVariants = variants.map((v) => {
+                if (v.id === item.variantId) {
+                  return { ...v, stock: (v.stock || 0) + item.qty };
+                }
+                return v;
+              });
+              transaction.update(productRef, {
+                variants: updatedVariants,
+                totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
+              });
+            }
+          }
+        }
+
+        // STOCK LOGIC: IF CANCELLED -> ANY (EXCEPT CANCELLED) (Deduct stock again)
+        if (orderData.status === "cancelled" && status !== "cancelled") {
+          const items = orderData.items || [];
+          for (const item of items) {
+            if (!item.productId || !item.variantId) continue;
+            const productRef = db.collection('products').doc(item.productId);
+            const productSnap = await transaction.get(productRef);
+            if (productSnap.exists) {
+              const product = productSnap.data();
+              const variants = product.variants || [];
+              const updatedVariants = variants.map((v) => {
+                if (v.id === item.variantId) {
+                  // Wait, what if there's no stock left? For re-activating, we should prevent negative
+                  const newStock = Math.max(0, (v.stock || 0) - item.qty);
+                  return { ...v, stock: newStock };
+                }
+                return v;
+              });
+              transaction.update(productRef, {
+                variants: updatedVariants,
+                totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
+              });
+            }
+          }
+        }
+
+        updates.status = status;
+        if (!messages.includes(`Status updated to ${status}`)) messages.push(`Status updated to ${status}`);
+
+        // If order is confirmed, clear related leads
+        if (status === 'confirmed') {
+          const email = orderData.customer?.email;
+          if (email) {
+            const items = orderData.items || [];
+            for (const item of items) {
+              if (item.productId) {
+                transaction.set(db.collection('leads').doc(`${email}_${item.productId}`), {
+                  status: 'converted',
+                  updatedAt: new Date()
+                }, { merge: true });
+              }
+            }
+          }
+        }
+
+        // COD AUTOMATION: Automatically mark as fully paid when delivered
+        if (status === 'delivered' && orderData.payment?.method !== 'online') {
+          updates['payment.fullyPaid'] = true;
+          updates['payment.paid'] = true;
+          updates['payment.paidAt'] = new Date();
+          updates['payment.fullyPaidAt'] = new Date();
+          if (!messages.includes('Auto-collected Cash on Delivery')) messages.push('Auto-collected Cash on Delivery');
+        }
+      }
+
+      // Handle Payment Update
+      if (paymentPaid !== undefined) {
+        updates['payment.paid'] = paymentPaid;
+
+        if (paymentPaid === true) {
+          updates['payment.paidAt'] = new Date();
+          if (!messages.includes('Payment marked as paid')) messages.push(`Payment marked as paid`);
+        } else {
+          if (!messages.includes('Payment rejected')) messages.push(`Payment rejected`);
+          if (!status || status !== 'cancelled') {
+            updates.status = 'cancelled';
+          }
+        }
+      }
+
+      if (paymentFullyPaid !== undefined) {
+        updates['payment.fullyPaid'] = paymentFullyPaid;
+        if (paymentFullyPaid === true) {
+          updates['payment.paid'] = true;
+          updates['payment.paidAt'] = new Date();
+          updates['payment.fullyPaidAt'] = new Date();
+          if (!messages.includes('Total amount collected')) messages.push(`Total amount collected`);
+        }
+      }
+
+      transaction.update(orderRef, updates);
+    });
+
+    const orderData = orderDataSnapshot;
+
+    // Send emails outside transaction
+    if (paymentPaid === true) {
+      try {
+        await sendPaymentConfirmationEmail({ id: orderId, ...orderData });
+      } catch (emailError) {
+        console.error('📧 [API/Orders] Failed to send payment confirmation email:', emailError);
+      }
+    } else if (paymentPaid === false) {
+      try {
+        await sendOrderStatusUpdateEmail({ id: orderId, ...orderData, status: 'cancelled', message });
+      } catch (emailError) {
+        console.error('📧 [API/Orders] Failed to send payment rejection email:', emailError);
+      }
+    }
+
+    if (status && status !== orderData.status && (paymentPaid === undefined || paymentPaid === true)) {
+      try {
+        await sendOrderStatusUpdateEmail({ id: orderId, ...orderData, status, message });
+      } catch (emailError) {
+        console.error('📧 [API/Orders] Failed to send status update email:', emailError);
+      }
+    }
+
+    // Activity Logging
+    if (authUser) {
+      try {
+        await db.collection('activity_logs').add({
+          action: status ? 'Updated Order Status' : 'Updated Payment Status',
+          details: status
+            ? `Changed order #${orderId.slice(0, 6).toUpperCase()} status to ${status}`
+            : `Marked order #${orderId.slice(0, 6).toUpperCase()} as ${paymentPaid ? 'paid' : 'unpaid'}`,
+          user: {
+            uid: authUser.uid,
+            email: authUser.email,
+            name: authUser.name || "Admin",
+          },
+          timestamp: new Date(),
+          changes: status ? { status: { from: orderData.status, to: status } } : null
+        });
+      } catch (logError) {
+        console.error('❌ [API/Orders] Logging failed:', logError);
+      }
+    }
+
+    return NextResponse.json({ message: messages.join('. ') });
+
+  } catch (error) {
+    console.error('❌ [API/Orders] PATCH Error:', error);
+    return NextResponse.json({ error: error.message || 'Failed to update order' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request) {
+  const authUser = await verifyAuth(request);
+  if (authUser instanceof NextResponse) return authUser;
+
+  try {
+    const { orderId } = await request.json();
 
     if (!orderId) {
       return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
@@ -71,190 +343,26 @@ export async function PATCH(request) {
     }
 
     const orderData = orderSnap.data();
-    const updates = { updatedAt: new Date() };
-    const messages = [];
-
-    // Handle Status Update
-    if (status && status !== orderData.status) {
-      // STOCK LOGIC: IF ANY -> CANCELLED
-      if (status === "cancelled" && orderData.status !== "cancelled") {
-        const items = orderData.items || [];
-        for (const item of items) {
-          if (!item.productId || !item.variantId) continue;
-          const productRef = db.collection('products').doc(item.productId);
-          const productSnap = await productRef.get().catch(() => null);
-          if (productSnap && productSnap.exists) {
-            const product = productSnap.data();
-            const variants = product.variants || [];
-            const updatedVariants = variants.map((v) => {
-              if (v.id === item.variantId) {
-                return { ...v, stock: (v.stock || 0) + item.qty };
-              }
-              return v;
-            });
-            await productRef.update({
-              variants: updatedVariants,
-              totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
-            }).catch(err => console.error(`Failed to update stock for product ${item.productId}:`, err));
-          }
-        }
-      }
-
-      // STOCK LOGIC: IF CANCELLED -> ANY (EXCEPT CANCELLED)
-      if (orderData.status === "cancelled" && status !== "cancelled") {
-        const items = orderData.items || [];
-        for (const item of items) {
-          if (!item.productId || !item.variantId) continue;
-          const productRef = db.collection('products').doc(item.productId);
-          const productSnap = await productRef.get().catch(() => null);
-          if (productSnap && productSnap.exists) {
-            const product = productSnap.data();
-            const variants = product.variants || [];
-            const updatedVariants = variants.map((v) => {
-              if (v.id === item.variantId) {
-                return { ...v, stock: Math.max(0, (v.stock || 0) - item.qty) };
-              }
-              return v;
-            });
-            await productRef.update({
-              variants: updatedVariants,
-              totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
-            }).catch(err => console.error(`Failed to update stock for product ${item.productId}:`, err));
-          }
-        }
-      }
-
-      updates.status = status;
-      messages.push(`Status updated to ${status}`);
-
-      // If order is confirmed, clear related leads
-      if (status === 'confirmed') {
-        const email = orderData.customer?.email;
-        if (email) {
-          try {
-            const items = orderData.items || [];
-            for (const item of items) {
-              if (item.productId) {
-                await db.collection('leads').doc(`${email}_${item.productId}`).set({
-                  status: 'converted',
-                  updatedAt: new Date()
-                }, { merge: true });
-              }
-            }
-          } catch (leadError) {
-            console.error('❌ [API/Orders] Failed to clear leads on confirmation:', leadError);
-          }
-        }
-      }
+    if (orderData.status === 'delivered') {
+      return NextResponse.json({ error: 'Cannot archive a delivered order. Financial records are completed.' }, { status: 403 });
     }
 
-    // Handle Payment Update
-    if (paymentPaid !== undefined) {
-      updates['payment.paid'] = paymentPaid;
-
-      if (paymentPaid === true) {
-        updates['payment.paidAt'] = new Date(); // Track when it was paid!
-        messages.push(`Payment marked as paid`);
-        // Send payment confirmation email
-        try {
-          await sendPaymentConfirmationEmail({ id: orderId, ...orderData });
-        } catch (emailError) {
-          console.error('📧 [API/Orders] Failed to send payment confirmation email:', emailError);
-        }
-      } else {
-        messages.push(`Payment rejected`);
-        // If not already handling status change to cancelled from frontend, do it here
-        if (!status || status !== 'cancelled') {
-          updates.status = 'cancelled';
-        }
-        // Send status update email for rejection (we mark this so we don't send duplicate later)
-        try {
-          await sendOrderStatusUpdateEmail({ id: orderId, ...orderData, status: 'cancelled', message });
-        } catch (emailError) {
-          console.error('📧 [API/Orders] Failed to send payment rejection email:', emailError);
-        }
-      }
-    }
-
-    if (paymentFullyPaid !== undefined) {
-      updates['payment.fullyPaid'] = paymentFullyPaid;
-      if (paymentFullyPaid === true) {
-        updates['payment.paid'] = true; // If fully paid, it's also implicitly paid (deposit included)
-        updates['payment.paidAt'] = new Date();
-        updates['payment.fullyPaidAt'] = new Date(); // Track when final balance was paid!
-        messages.push(`Total amount collected`);
-      }
-    }
-
-    await orderRef.update(updates);
-
-    // Activity Logging (Server-side equivalent)
-    if (user) {
-      try {
-        await db.collection('activity_logs').add({
-          action: status ? 'Updated Order Status' : 'Updated Payment Status',
-          details: status
-            ? `Changed order #${orderId.slice(0, 6).toUpperCase()} status to ${status}`
-            : `Marked order #${orderId.slice(0, 6).toUpperCase()} as ${paymentPaid ? 'paid' : 'unpaid'}`,
-          user: {
-            uid: user.uid,
-            email: user.email,
-            name: user.displayName || "Admin",
-          },
-          timestamp: new Date(),
-          changes: status ? { status: { from: orderData.status, to: status } } : null
-        });
-      } catch (logError) {
-        console.error('❌ [API/Orders] Logging failed:', logError);
-      }
-    }
-
-    // Send status update email if status changed (and not already handled by payment rejection)
-    if (status && status !== orderData.status && (paymentPaid === undefined || paymentPaid === true)) {
-      try {
-        await sendOrderStatusUpdateEmail({ id: orderId, ...orderData, status, message });
-      } catch (emailError) {
-        console.error('📧 [API/Orders] Failed to send status update email:', emailError);
-      }
-    }
-
-    return NextResponse.json({ message: messages.join('. ') });
-
-  } catch (error) {
-    console.error('❌ [API/Orders] PATCH Error:', error);
-    return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
-  }
-}
-
-export async function DELETE(request) {
-  try {
-    const { orderId, user } = await request.json();
-
-    if (!orderId) {
-      return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
-    }
-
-    const db = getAdminDb();
-    const orderRef = db.collection('orders').doc(orderId);
-    const orderSnap = await orderRef.get();
-
-    if (!orderSnap.exists) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-    }
-
-    // Permanent delete from Firestore
-    await orderRef.delete();
+    // Soft delete (archive) instead of permanent delete
+    await orderRef.update({ 
+      isArchived: true, 
+      archivedAt: new Date() 
+    });
 
     // Log Activity
-    if (user) {
+    if (authUser) {
       try {
         await db.collection('activity_logs').add({
-          action: 'Permanently Deleted Order',
-          details: `Deleted order #${orderId.slice(0, 6).toUpperCase()} completely from the database.`,
+          action: 'Archived Order',
+          details: `Archived order #${orderId.slice(0, 6).toUpperCase()} to preserve financial history.`,
           user: {
-            uid: user.uid,
-            email: user.email,
-            name: user.name || "Admin",
+            uid: authUser.uid,
+            email: authUser.email,
+            name: authUser.name || "Admin",
           },
           timestamp: new Date()
         });
@@ -263,10 +371,10 @@ export async function DELETE(request) {
       }
     }
 
-    return NextResponse.json({ message: 'Order permanently deleted' });
+    return NextResponse.json({ message: 'Order archived successfully' });
 
   } catch (error) {
     console.error('❌ [API/Orders] DELETE Error:', error);
-    return NextResponse.json({ error: 'Failed to delete order' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to archive order' }, { status: 500 });
   }
 }

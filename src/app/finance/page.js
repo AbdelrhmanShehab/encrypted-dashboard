@@ -502,9 +502,13 @@ function FinanceContent() {
     if (!confirm("Delete this expense?")) return;
     setDeletingId(id);
     try {
+      const token = await user.getIdToken();
       await fetch("/api/finance/expenses", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ id }),
       });
     } catch (e) {
@@ -1039,13 +1043,16 @@ function AddExpenseModal({ user, onClose }) {
     setSaving(true);
     setError("");
     try {
+      const token = await user.getIdToken();
       const res = await fetch("/api/finance/expenses", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({
           ...form,
           cost: parseFloat(form.cost),
-          user: { uid: user?.uid, email: user?.email },
         }),
       });
       if (!res.ok) {

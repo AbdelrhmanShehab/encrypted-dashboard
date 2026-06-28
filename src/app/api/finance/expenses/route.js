@@ -1,12 +1,20 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../../firebaseAdmin';
+import { verifyAuth } from '../../../../utils/authMiddleware';
 
 export async function POST(request) {
+  const authUser = await verifyAuth(request);
+  if (authUser instanceof NextResponse) return authUser;
+
   try {
-    const { title, category, cost, date, note, user } = await request.json();
+    const { title, category, cost, date, note } = await request.json();
 
     if (!title || !category || cost == null || !date) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    if (Number(cost) <= 0) {
+      return NextResponse.json({ error: 'Cost must be greater than 0' }, { status: 400 });
     }
 
     const db = getAdminDb();
@@ -17,8 +25,25 @@ export async function POST(request) {
       date,
       note: note || '',
       createdAt: new Date(),
-      createdBy: user && user.uid ? { uid: user.uid, email: user.email || '' } : null,
+      createdBy: authUser ? { uid: authUser.uid, email: authUser.email || '' } : null,
     });
+
+    if (authUser) {
+      try {
+        await db.collection('activity_logs').add({
+          action: 'Added Expense',
+          details: `Added new expense: ${title} (${cost} EGP)`,
+          user: {
+            uid: authUser.uid,
+            email: authUser.email,
+            name: authUser.name || "Admin",
+          },
+          timestamp: new Date()
+        });
+      } catch (logError) {
+        console.error('❌ [API/Finance/Expenses] Logging failed:', logError);
+      }
+    }
 
     return NextResponse.json({ id: docRef.id, message: 'Expense created' }, { status: 201 });
   } catch (error) {
@@ -31,6 +56,9 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
+  const authUser = await verifyAuth(request);
+  if (authUser instanceof NextResponse) return authUser;
+
   try {
     const { id } = await request.json();
 
@@ -39,7 +67,27 @@ export async function DELETE(request) {
     }
 
     const db = getAdminDb();
+    const expenseSnap = await db.collection('expenses').doc(id).get();
+    const expenseData = expenseSnap.exists ? expenseSnap.data() : null;
+
     await db.collection('expenses').doc(id).delete();
+
+    if (authUser || expenseData) {
+      try {
+        await db.collection('activity_logs').add({
+          action: 'Deleted Expense',
+          details: `Deleted expense: ${expenseData?.title || id}`,
+          user: authUser ? {
+            uid: authUser.uid,
+            email: authUser.email,
+            name: authUser.name || "Admin",
+          } : { uid: 'system', name: 'Unknown' },
+          timestamp: new Date()
+        });
+      } catch (logError) {
+        console.error('❌ [API/Finance/Expenses] Logging failed:', logError);
+      }
+    }
 
     return NextResponse.json({ message: 'Expense deleted' });
   } catch (error) {

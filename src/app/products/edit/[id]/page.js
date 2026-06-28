@@ -119,6 +119,8 @@ export default function EditProductPage() {
     setError("");
 
     if (!form.title.trim()) return setError("Title required");
+    if (!form.price || Number(form.price) <= 0) return setError("Valid price required");
+    if (form.cost && Number(form.cost) < 0) return setError("Cost cannot be negative");
     if (!variants.length) return setError("At least one variant is required");
 
     try {

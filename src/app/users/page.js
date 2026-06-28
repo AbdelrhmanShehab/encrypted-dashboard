@@ -37,7 +37,10 @@ function UserContent() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/users");
+      const token = await user.getIdToken();
+      const res = await fetch("/api/users", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       setUsers(data);
@@ -93,7 +96,11 @@ function UserContent() {
     if (!confirm("Are you sure you want to delete this user from BOTH Authentication and Database?")) return;
     try {
       const userToDeleteEmail = users.find((u) => u.id === id)?.email || "Unknown User";
-      const res = await fetch(`/api/users?id=${id}`, { method: "DELETE" });
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/users?id=${id}`, { 
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
       const data = await res.json();
 
       if (data.error) throw new Error(data.error);

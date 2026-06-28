@@ -138,6 +138,7 @@ function CreateProductContent() {
     if (!form.description.trim()) return "Description required";
     if (!form.category) return "Category required";
     if (!form.price || Number(form.price) <= 0) return "Valid price required";
+    if (form.cost && Number(form.cost) < 0) return "Cost cannot be negative";
     if (!colors.length) return "Add at least one color";
     if (!sizes.length) return "Add at least one size";
     if (!variants.length) return "Variants not generated";

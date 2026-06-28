@@ -87,9 +87,13 @@ function OrdersContent() {
     }
 
     try {
+      const token = await user.getIdToken();
       const response = await fetch("/api/orders", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ 
           orderId: order.id, 
           status: newStatus,
@@ -97,7 +101,8 @@ function OrdersContent() {
           user: {
             uid: user.uid,
             email: user.email,
-            displayName: user.displayName
+            displayName: user.displayName,
+            role: user.role || 'user'
           }
         }),
       });
@@ -122,16 +127,21 @@ function OrdersContent() {
     if (!confirm("Are you sure you have collected the FULL remaining amount for this order?")) return;
 
     try {
+      const token = await user.getIdToken();
       const response = await fetch("/api/orders", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ 
           orderId: order.id, 
           paymentFullyPaid: true,
           user: {
             uid: user.uid,
             email: user.email,
-            displayName: user.displayName
+            displayName: user.displayName,
+            role: user.role || 'user'
           }
         }),
       });
@@ -160,9 +170,13 @@ function OrdersContent() {
     if (!isPaid && !message) return; // Cancel if no reason provided for rejection
 
     try {
+      const token = await user.getIdToken();
       const response = await fetch("/api/orders", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ 
           orderId: order.id, 
           status: !isPaid ? 'cancelled' : undefined,
@@ -199,9 +213,13 @@ function OrdersContent() {
     if (!confirm("⚠️ PERMANENT DELETE: Are you absolutely sure? This order will be removed from the database forever and cannot be recovered.")) return;
     
     try {
+      const token = await user.getIdToken();
       const response = await fetch("/api/orders", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ 
           orderId,
           user: {
