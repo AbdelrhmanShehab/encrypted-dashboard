@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminAuth } from '../firebaseAdmin';
+import { getAdminAuth, getAdminDb } from '../firebaseAdmin';
 
 /**
  * Extracts and verifies the Firebase ID Token from the Authorization header.
@@ -19,11 +19,24 @@ export async function verifyAuth(request) {
     const auth = getAdminAuth();
     const decodedToken = await auth.verifyIdToken(token);
     
+    let role = decodedToken.role;
+    if (!role) {
+      try {
+        const db = getAdminDb();
+        const userDoc = await db.collection('users').doc(decodedToken.uid).get();
+        if (userDoc.exists) {
+          role = userDoc.data().role;
+        }
+      } catch (err) {
+        console.error('Error fetching role from Firestore in verifyAuth', err);
+      }
+    }
+    
     return {
       uid: decodedToken.uid,
       email: decodedToken.email,
       name: decodedToken.name || decodedToken.email?.split('@')[0],
-      role: decodedToken.role || 'user', // Defaults to 'user' if no custom claims are set
+      role: role || 'user', // Defaults to 'user' if not found
       raw: decodedToken
     };
   } catch (error) {
