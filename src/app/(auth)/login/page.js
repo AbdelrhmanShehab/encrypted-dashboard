@@ -14,10 +14,11 @@
     const handleLogin = async (e) => {
     e.preventDefault();
     try {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, email.trim(), password);
         router.push("/dashboard");
-    } catch {
-        setError("Invalid credentials");
+    } catch (err) {
+        console.error("Firebase Auth Error:", err);
+        setError(`Login failed: ${err.message || "Invalid credentials"}`);
     }
     };
 

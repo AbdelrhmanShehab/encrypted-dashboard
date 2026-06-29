@@ -249,7 +249,7 @@ function OrdersContent() {
 
   const openReturnModal = () => {
     const initialQtys = {};
-    selectedOrder.items.forEach(item => {
+    (selectedOrder.items || []).forEach(item => {
       initialQtys[item.variantId] = 0;
     });
     setReturnQtys(initialQtys);
@@ -430,7 +430,7 @@ function OrdersContent() {
               <p className="text-sm text-gray-500 mb-4">
                 Select the quantity of each item to return. Stock will be restored automatically.
               </p>
-              {selectedOrder.items.map((item, i) => {
+              {(selectedOrder.items || []).map((item, i) => {
                 const currentReturned = item.returnedQty || 0;
                 const maxReturnable = item.qty - currentReturned;
                 return (
@@ -584,9 +584,9 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               <section>
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Customer info</h3>
                 <div className="p-4 bg-gray-50 rounded-xl space-y-1 dark:bg-gray-800/50">
-                  <p className="font-semibold text-gray-900 dark:text-white">{order.delivery.firstName} {order.delivery.lastName}</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.delivery.phone}</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.customer.email}</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">{order.delivery?.firstName} {order.delivery?.lastName}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.delivery?.phone}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.customer?.email}</p>
                 </div>
               </section>
 
@@ -594,8 +594,8 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Delivery address</h3>
                 <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50">
                   <p className="text-sm text-gray-800 leading-relaxed dark:text-gray-300">
-                    {order.delivery.address}<br />
-                    {order.delivery.city}, {order.delivery.government}
+                    {order.delivery?.address}<br />
+                    {order.delivery?.city}, {order.delivery?.government}
                   </p>
                 </div>
               </section>
@@ -657,7 +657,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
             <div>
               <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Order items</h3>
               <div className="border border-gray-100 rounded-xl overflow-hidden divide-y divide-gray-50 dark:border-gray-800 dark:divide-gray-800">
-                {order.items.map((item, i) => (
+                {(order.items || []).map((item, i) => (
                   <div key={i} className={`p-4 flex items-center gap-4 bg-white hover:bg-gray-50/50 transition-colors dark:bg-[#1a1b23] dark:hover:bg-gray-800 ${isCancelled ? 'opacity-70' : ''}`}>
                     <div className="relative w-14 h-14 bg-gray-50 rounded-xl flex-shrink-0 overflow-hidden border border-gray-100 dark:bg-gray-800 dark:border-gray-700">
                       {item.image || (item.images && item.images[0]) ? (
@@ -720,15 +720,15 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               <div className="mt-6 pt-4 border-t-2 border-dashed border-gray-100 space-y-3">
                 <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>Subtotal</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{order.totals.subtotal.toLocaleString()} EGP</span>
+                  <span className="font-medium text-gray-900 dark:text-white">{order.totals?.subtotal?.toLocaleString()} EGP</span>
                 </div>
                 <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>Shipping</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{order.totals.shipping.toLocaleString()} EGP</span>
+                  <span className="font-medium text-gray-900 dark:text-white">{order.totals?.shipping?.toLocaleString()} EGP</span>
                 </div>
                 <div className="flex justify-between text-base font-black pt-3 text-gray-900 border-t border-gray-50 dark:text-white dark:border-gray-800">
                   <span>Grand Total</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">{order.totals.total.toLocaleString()} EGP</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">{order.totals?.total?.toLocaleString()} EGP</span>
                 </div>
               </div>
 
