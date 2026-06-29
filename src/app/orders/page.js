@@ -413,6 +413,7 @@ function OrdersContent() {
           verdictPayment={verdictPayment}
           confirmTotalCollected={confirmTotalCollected}
           deleteOrder={deleteOrder}
+          openReturnModal={openReturnModal}
         />
       )}
       {/* PARTIAL RETURN MODAL */}
@@ -498,7 +499,7 @@ function StatusBadge({ status }) {
   );
 }
 
-function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected, deleteOrder }) {
+function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected, deleteOrder, openReturnModal }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [processingVerdict, setProcessingVerdict] = useState(false);
 

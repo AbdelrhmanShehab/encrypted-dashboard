@@ -441,21 +441,18 @@ export async function DELETE(request) {
 
     const orderData = orderSnap.data();
     if (orderData.status === 'delivered') {
-      return NextResponse.json({ error: 'Cannot archive a delivered order. Financial records are completed.' }, { status: 403 });
+      return NextResponse.json({ error: 'Cannot delete a delivered order. Financial records are completed.' }, { status: 403 });
     }
 
-    // Soft delete (archive) instead of permanent delete
-    await orderRef.update({ 
-      isArchived: true, 
-      archivedAt: new Date() 
-    });
+    // Permanent delete as requested by the frontend
+    await orderRef.delete();
 
     // Log Activity
     if (authUser) {
       try {
         await db.collection('activity_logs').add({
-          action: 'Archived Order',
-          details: `Archived order #${orderId.slice(0, 6).toUpperCase()} to preserve financial history.`,
+          action: 'Deleted Order',
+          details: `Permanently deleted order #${orderId.slice(0, 6).toUpperCase()}.`,
           user: {
             uid: authUser.uid,
             email: authUser.email,
