@@ -2,9 +2,9 @@
  * revenueUtils.js
  * Centralized revenue calculation utility.
  * Supports three business perspectives:
- *   - Gross Revenue          : All non-cancelled sales totals
+ *   - Gross Revenue          : Product sales only (subtotal, excluding shipping paid to carrier)
  *   - Operational Revenue    : After product/item costs, before cash collection
- *   - Net Collected Revenue  : Only settled/collected money, after costs
+ *   - Net Collected Revenue  : Only settled/collected money, after product costs
  *
  * Add future modes (Net Profit, Tax-adjusted, etc.) here without touching pages.
  */
@@ -22,21 +22,21 @@ export const REVENUE_MODE_CONFIG = {
     shortLabel:  'Gross',
     icon:        '📊',
     color:       'indigo',
-    description: 'Total sales before deducting costs.',
+    description: 'Product sales revenue only (subtotal). Shipping fees are excluded as they belong to the carrier.',
   },
   [REVENUE_MODES.OPERATIONAL]: {
     label:       'Operational Revenue',
     shortLabel:  'Operational',
     icon:        '⚙️',
     color:       'amber',
-    description: 'Revenue after product/operational costs but before shipping company cash collection.',
+    description: 'Product revenue after deducting item purchase costs.',
   },
   [REVENUE_MODES.NET_COLLECTED]: {
     label:       'Net Collected Revenue',
     shortLabel:  'Net Collected',
     icon:        '💵',
     color:       'emerald',
-    description: 'Actual collected revenue after costs and confirmed settlements only.',
+    description: 'Actual collected product revenue after costs and confirmed settlements only.',
   },
 };
 
@@ -87,27 +87,31 @@ function getCollectedAmount(order) {
 export function getOrderRevenue(order, mode, productCostMap = {}) {
   if (!isValidOrder(order)) return 0;
 
-  const total        = order.totals?.total || 0;
-  const shippingCost = order.totals?.shipping || 0;
+  // Subtotal = product sales only (shipping is paid to the carrier, not your profit)
+  const subtotal     = order.totals?.subtotal || 0;
   const productCosts = getOrderProductCosts(order, productCostMap);
 
   switch (mode) {
     case REVENUE_MODES.GROSS:
-      return total;
+      // Only product sales — shipping fees go to the shipping company, not to you
+      return subtotal;
 
     case REVENUE_MODES.OPERATIONAL:
-      // Full order value minus per-item purchase costs and shipping.
-      // Includes COD not yet collected (expected earnings).
-      return Math.max(0, total - productCosts - shippingCost);
+      // Product revenue minus per-item purchase costs (what you paid for stock)
+      return Math.max(0, subtotal - productCosts);
 
     case REVENUE_MODES.NET_COLLECTED: {
+      // Only product revenue from confirmed/collected payments, minus stock costs
       const collected = getCollectedAmount(order);
       if (collected === 0) return 0;
-      return Math.max(0, collected - productCosts - shippingCost);
+      // Remove shipping from collected amount before subtracting costs
+      const shippingCost = order.totals?.shipping || 0;
+      const collectedSubtotal = Math.max(0, collected - shippingCost);
+      return Math.max(0, collectedSubtotal - productCosts);
     }
 
     default:
-      return total;
+      return subtotal;
   }
 }
 

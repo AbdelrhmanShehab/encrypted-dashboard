@@ -167,7 +167,8 @@ function AnalyticsContent() {
         return od.getDate() === d.getDate() && od.getMonth() === d.getMonth();
       });
 
-      revenueTrend.push(dayOrders.reduce((sum, o) => sum + (o.totals?.total || 0), 0));
+      // Only product sales revenue — shipping fees go to the carrier, not profit
+      revenueTrend.push(dayOrders.reduce((sum, o) => sum + (o.totals?.subtotal || 0), 0));
       orderTrend.push(dayOrders.length);
     }
 
