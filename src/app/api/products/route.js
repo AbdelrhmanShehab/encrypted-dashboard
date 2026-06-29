@@ -57,7 +57,7 @@ export async function POST(request) {
       }
     }
 
-    const db = getAdminDb();
+
     const newProduct = {
       ...productData,
       title: title.trim(),
