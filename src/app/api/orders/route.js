@@ -254,50 +254,66 @@ export async function PATCH(request) {
         // STOCK LOGIC: IF ANY -> CANCELLED (Restore stock)
         if (status === "cancelled" && orderData.status !== "cancelled") {
           const items = orderData.items || [];
+
+          // --- PASS 1: Read all product snapshots FIRST (no writes yet) ---
+          const productSnaps = {};
           for (const item of items) {
             if (!item.productId || !item.variantId) continue;
-            const productRef = db.collection('products').doc(item.productId);
-            const productSnap = await transaction.get(productRef);
-            if (productSnap.exists) {
-              const product = productSnap.data();
-              const variants = product.variants || [];
-              const updatedVariants = variants.map((v) => {
-                if (v.id === item.variantId) {
-                  return { ...v, stock: (v.stock || 0) + item.qty };
-                }
-                return v;
-              });
-              transaction.update(productRef, {
-                variants: updatedVariants,
-                totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
-              });
+            if (!productSnaps[item.productId]) {
+              const productRef = db.collection('products').doc(item.productId);
+              const productSnap = await transaction.get(productRef);
+              if (productSnap.exists) {
+                productSnaps[item.productId] = { ref: productRef, data: productSnap.data() };
+              }
             }
+          }
+
+          // --- PASS 2: Compute updates and write ---
+          for (const item of items) {
+            if (!item.productId || !item.variantId) continue;
+            const entry = productSnaps[item.productId];
+            if (!entry) continue;
+            const updatedVariants = (entry.data.variants || []).map((v) =>
+              v.id === item.variantId ? { ...v, stock: (v.stock || 0) + item.qty } : v
+            );
+            transaction.update(entry.ref, {
+              variants: updatedVariants,
+              totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
+            });
           }
         }
 
         // STOCK LOGIC: IF CANCELLED -> ANY (EXCEPT CANCELLED) (Deduct stock again)
         if (orderData.status === "cancelled" && status !== "cancelled") {
           const items = orderData.items || [];
+
+          // --- PASS 1: Read all product snapshots FIRST (no writes yet) ---
+          const productSnaps = {};
           for (const item of items) {
             if (!item.productId || !item.variantId) continue;
-            const productRef = db.collection('products').doc(item.productId);
-            const productSnap = await transaction.get(productRef);
-            if (productSnap.exists) {
-              const product = productSnap.data();
-              const variants = product.variants || [];
-              const updatedVariants = variants.map((v) => {
-                if (v.id === item.variantId) {
-                  // Wait, what if there's no stock left? For re-activating, we should prevent negative
-                  const newStock = Math.max(0, (v.stock || 0) - item.qty);
-                  return { ...v, stock: newStock };
-                }
-                return v;
-              });
-              transaction.update(productRef, {
-                variants: updatedVariants,
-                totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
-              });
+            if (!productSnaps[item.productId]) {
+              const productRef = db.collection('products').doc(item.productId);
+              const productSnap = await transaction.get(productRef);
+              if (productSnap.exists) {
+                productSnaps[item.productId] = { ref: productRef, data: productSnap.data() };
+              }
             }
+          }
+
+          // --- PASS 2: Compute updates and write ---
+          for (const item of items) {
+            if (!item.productId || !item.variantId) continue;
+            const entry = productSnaps[item.productId];
+            if (!entry) continue;
+            const updatedVariants = (entry.data.variants || []).map((v) =>
+              v.id === item.variantId
+                ? { ...v, stock: Math.max(0, (v.stock || 0) - item.qty) }
+                : v
+            );
+            transaction.update(entry.ref, {
+              variants: updatedVariants,
+              totalStock: updatedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
+            });
           }
         }
 
