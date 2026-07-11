@@ -65,10 +65,13 @@ function OrdersContent() {
       const term = searchTerm.toLowerCase();
       list = list.filter((order) => {
         const fullName = `${order.delivery?.firstName || ""} ${order.delivery?.lastName || ""}`.toLowerCase();
+        const email = (order.contact?.email || order.customer?.email || "").toLowerCase();
         return (
           fullName.includes(term) ||
           order.id.toLowerCase().includes(term) ||
-          (order.delivery?.phone && order.delivery.phone.includes(term))
+          email.includes(term) ||
+          (order.delivery?.phone && order.delivery.phone.includes(term)) ||
+          (order.delivery?.secondPhone && order.delivery.secondPhone.includes(term))
         );
       });
     }
@@ -384,7 +387,7 @@ function OrdersContent() {
                         <span className="text-sm font-medium text-gray-900 dark:text-white">
                           {order.delivery?.firstName} {order.delivery?.lastName}
                         </span>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">{order.customer?.email || order.delivery?.phone}</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">{order.contact?.email || order.customer?.email || order.delivery?.phone}</span>
                       </div>
                     </td>
                     <td className="p-4 text-sm text-gray-500">
@@ -584,19 +587,36 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
             <div className="space-y-8">
               <section>
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Customer info</h3>
-                <div className="p-4 bg-gray-50 rounded-xl space-y-1 dark:bg-gray-800/50">
+                <div className="p-4 bg-gray-50 rounded-xl space-y-2 dark:bg-gray-800/50">
                   <p className="font-semibold text-gray-900 dark:text-white">{order.delivery?.firstName} {order.delivery?.lastName}</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.delivery?.phone}</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{order.customer?.email}</p>
+                  {(order.contact?.email || order.customer?.email) && (
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 break-all">{order.contact?.email || order.customer?.email}</p>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{order.delivery?.phone || order.contact?.phone}</p>
+                  </div>
+                  {order.delivery?.secondPhone && (
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">{order.delivery.secondPhone} <span className="text-[10px] font-bold text-gray-400 uppercase">(2nd)</span></p>
+                    </div>
+                  )}
                 </div>
               </section>
 
               <section>
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Delivery address</h3>
-                <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50">
+                <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50 space-y-1">
                   <p className="text-sm text-gray-800 leading-relaxed dark:text-gray-300">
-                    {order.delivery?.address}<br />
-                    {order.delivery?.city}, {order.delivery?.government}
+                    {order.delivery?.address}
+                    {order.delivery?.apartment && <>, Apt {order.delivery.apartment}</>}
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    {order.delivery?.city}{order.delivery?.government && <>, {order.delivery.government}</>}
                   </p>
                 </div>
               </section>

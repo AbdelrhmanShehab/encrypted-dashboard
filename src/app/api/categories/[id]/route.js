@@ -11,7 +11,8 @@ export async function PATCH(request, { params }) {
   if (authUser instanceof NextResponse) return authUser;
 
   try {
-    const categoryId = params.id;
+    const resolvedParams = await params;
+    const categoryId = resolvedParams?.id;
     if (!categoryId) {
       return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
     }
@@ -84,7 +85,8 @@ export async function DELETE(request, { params }) {
   if (authUser instanceof NextResponse) return authUser;
 
   try {
-    const categoryId = params.id;
+    const resolvedParams = await params;
+    const categoryId = resolvedParams?.id;
     if (!categoryId) {
       return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
     }

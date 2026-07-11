@@ -7,7 +7,8 @@ export async function PATCH(request, { params }) {
   if (authUser instanceof NextResponse) return authUser;
 
   try {
-    const productId = params.id;
+    const resolvedParams = await params;
+    const productId = resolvedParams?.id;
     if (!productId) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
     }
@@ -113,7 +114,8 @@ export async function DELETE(request, { params }) {
   if (authUser instanceof NextResponse) return authUser;
 
   try {
-    const productId = params.id;
+    const resolvedParams = await params;
+    const productId = resolvedParams?.id;
     if (!productId) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
     }

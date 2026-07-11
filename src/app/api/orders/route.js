@@ -126,7 +126,7 @@ export async function POST(request) {
     }
 
     // Clear leads for this customer and products
-    const email = orderData.customer?.email;
+    const email = orderData.contact?.email || orderData.customer?.email;
     if (email) {
       try {
         const items = orderData.items || [];
@@ -322,7 +322,7 @@ export async function PATCH(request) {
 
         // If order is confirmed, clear related leads
         if (status === 'confirmed') {
-          const email = orderData.customer?.email;
+          const email = orderData.contact?.email || orderData.customer?.email;
           if (email) {
             const items = orderData.items || [];
             for (const item of items) {
