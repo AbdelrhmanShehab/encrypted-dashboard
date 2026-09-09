@@ -75,6 +75,18 @@ function BusinessOverviewContent() {
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("all");
   const [selectedTable, setSelectedTable] = useState("all"); // 'all' | 'items' | 'clients' | 'orders' | 'expenses'
 
+  // Table Sorting States
+  const [itemSort, setItemSort] = useState({ key: "total", direction: "desc" });
+  const [clientSort, setClientSort] = useState({ key: "totalSpend", direction: "desc" });
+  const [orderSort, setOrderSort] = useState({ key: "orderNo", direction: "desc" });
+  const [expenseSort, setExpenseSort] = useState({ key: "date", direction: "desc" });
+
+  // Table Pagination States (15 items per page)
+  const [itemPage, setItemPage] = useState(1);
+  const [clientPage, setClientPage] = useState(1);
+  const [orderPage, setOrderPage] = useState(1);
+  const [expensePage, setExpensePage] = useState(1);
+
   // Interactive Modals State
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -296,6 +308,95 @@ function BusinessOverviewContent() {
     return filteredExpensesByDate.filter((e) => e.category === expenseCategoryFilter);
   }, [filteredExpensesByDate, expenseCategoryFilter]);
 
+  /* ─── 3.1 SORTED & PAGINATED DATA (15 ITEMS PER PAGE) ─────────── */
+  const PAGE_SIZE = 15;
+
+  // Sorting handlers (clicking toggles between ascending and descending)
+  const handleSortToggle = (setter, pageSetter, currentSort, key, defaultDir = "desc") => {
+    pageSetter(1);
+    if (currentSort.key === key) {
+      setter({
+        key,
+        direction: currentSort.direction === "asc" ? "desc" : "asc",
+      });
+    } else {
+      setter({
+        key,
+        direction: defaultDir,
+      });
+    }
+  };
+
+  const handleItemSort = (key, defaultDir = "desc") =>
+    handleSortToggle(setItemSort, setItemPage, itemSort, key, defaultDir);
+
+  const handleClientSort = (key, defaultDir = "desc") =>
+    handleSortToggle(setClientSort, setClientPage, clientSort, key, defaultDir);
+
+  const handleOrderSort = (key, defaultDir = "desc") =>
+    handleSortToggle(setOrderSort, setOrderPage, orderSort, key, defaultDir);
+
+  const handleExpenseSort = (key, defaultDir = "desc") =>
+    handleSortToggle(setExpenseSort, setExpensePage, expenseSort, key, defaultDir);
+
+  // Reset pagination to page 1 when search filters change
+  useEffect(() => {
+    setItemPage(1);
+  }, [itemSearch, dateFilter, customRange]);
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [clientSearch, dateFilter, customRange]);
+
+  useEffect(() => {
+    setOrderPage(1);
+  }, [orderSearch, orderStatusFilter, orderSourceFilter, dateFilter, customRange]);
+
+  useEffect(() => {
+    setExpensePage(1);
+  }, [expenseCategoryFilter, dateFilter, customRange]);
+
+  // Sorted arrays
+  const sortedItems = useMemo(() => {
+    return sortTableData(displayedItems, itemSort);
+  }, [displayedItems, itemSort]);
+
+  const paginatedItems = useMemo(() => {
+    const start = (itemPage - 1) * PAGE_SIZE;
+    return sortedItems.slice(start, start + PAGE_SIZE);
+  }, [sortedItems, itemPage]);
+
+  const sortedClients = useMemo(() => {
+    return sortTableData(displayedClients, clientSort);
+  }, [displayedClients, clientSort]);
+
+  const paginatedClients = useMemo(() => {
+    const start = (clientPage - 1) * PAGE_SIZE;
+    return sortedClients.slice(start, start + PAGE_SIZE);
+  }, [sortedClients, clientPage]);
+
+  const sortedOrders = useMemo(() => {
+    return sortTableData(displayedOrders, orderSort, {
+      items: (o) => (o.items || []).reduce((sum, it) => sum + (Number(it.qty) || 1), 0),
+    });
+  }, [displayedOrders, orderSort]);
+
+  const paginatedOrders = useMemo(() => {
+    const start = (orderPage - 1) * PAGE_SIZE;
+    return sortedOrders.slice(start, start + PAGE_SIZE);
+  }, [sortedOrders, orderPage]);
+
+  const sortedExpenses = useMemo(() => {
+    return sortTableData(displayedExpenses, expenseSort, {
+      cost: (e) => Number(e.cost) || 0,
+    });
+  }, [displayedExpenses, expenseSort]);
+
+  const paginatedExpenses = useMemo(() => {
+    const start = (expensePage - 1) * PAGE_SIZE;
+    return sortedExpenses.slice(start, start + PAGE_SIZE);
+  }, [sortedExpenses, expensePage]);
+
   /* ─── 4. QUICK ACTIONS HANDLERS ─────────────────────────────────── */
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     if (!user) return;
@@ -358,10 +459,10 @@ function BusinessOverviewContent() {
   const handleExportExcel = () => {
     exportBusinessOverviewToExcel({
       summary,
-      items: displayedItems,
-      clients: displayedClients,
-      orders: displayedOrders,
-      expenses: displayedExpenses,
+      items: sortedItems,
+      clients: sortedClients,
+      orders: sortedOrders,
+      expenses: sortedExpenses,
       revenues: revenueMetrics,
       cashflow: cashflowMetrics,
     });
@@ -773,27 +874,27 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Item Code</th>
-                  <th className="py-3 px-4">Item Name</th>
-                  <th className="py-3 px-3 text-right" title="Current In-Stock + Dispatched">Received</th>
-                  <th className="py-3 px-3 text-right" title="Shipped / Delivered units">Dispatched</th>
-                  <th className="py-3 px-3 text-right" title="Total valid ordered units minus returned">Total Sold</th>
-                  <th className="py-3 px-3 text-right" title="Returned / refunded units">Refunds</th>
-                  <th className="py-3 px-3 text-right">Cost</th>
-                  <th className="py-3 px-3 text-right">Price</th>
-                  <th className="py-3 px-3 text-right">Profit</th>
-                  <th className="py-3 px-4 text-right">Total Revenue</th>
+                  <SortableHeader label="Item Code" sortKey="itemCode" currentSort={itemSort} onSort={handleItemSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Item Name" sortKey="itemName" currentSort={itemSort} onSort={handleItemSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Received" sortKey="received" currentSort={itemSort} onSort={handleItemSort} align="right" title="Current In-Stock + Dispatched" />
+                  <SortableHeader label="Dispatched" sortKey="dispatched" currentSort={itemSort} onSort={handleItemSort} align="right" title="Shipped / Delivered units" />
+                  <SortableHeader label="Total Sold" sortKey="totalSold" currentSort={itemSort} onSort={handleItemSort} align="right" title="Total valid ordered units minus returned" />
+                  <SortableHeader label="Refunds" sortKey="refunds" currentSort={itemSort} onSort={handleItemSort} align="right" title="Returned / refunded units" />
+                  <SortableHeader label="Cost" sortKey="cost" currentSort={itemSort} onSort={handleItemSort} align="right" />
+                  <SortableHeader label="Price" sortKey="price" currentSort={itemSort} onSort={handleItemSort} align="right" />
+                  <SortableHeader label="Profit" sortKey="profit" currentSort={itemSort} onSort={handleItemSort} align="right" />
+                  <SortableHeader label="Total Revenue" sortKey="total" currentSort={itemSort} onSort={handleItemSort} align="right" className="px-4" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {displayedItems.length === 0 ? (
+                {sortedItems.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-12 text-center text-slate-400">
                       No item records found matching criteria.
                     </td>
                   </tr>
                 ) : (
-                  displayedItems.map((item) => (
+                  paginatedItems.map((item) => (
                     <tr
                       key={item.id}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
@@ -842,6 +943,13 @@ function BusinessOverviewContent() {
               </tbody>
             </table>
           </div>
+
+          <TablePagination
+            currentPage={itemPage}
+            totalItems={sortedItems.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setItemPage}
+          />
         </section>
 
         {/* ─── SECTION 3: CLIENTS PERFORMANCE ─── */}
@@ -881,27 +989,27 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Client Code</th>
-                  <th className="py-3 px-4">Name</th>
-                  <th className="py-3 px-3">Phone</th>
-                  <th className="py-3 px-3">City</th>
-                  <th className="py-3 px-3 text-right">Total Orders</th>
-                  <th className="py-3 px-3 text-right">Total Spend</th>
-                  <th className="py-3 px-3 text-right">Total Profit</th>
-                  <th className="py-3 px-3 text-right">Refunds</th>
-                  <th className="py-3 px-3 text-center">Delivered</th>
-                  <th className="py-3 px-4 text-center">Cancelled</th>
+                  <SortableHeader label="Client Code" sortKey="clientCode" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Name" sortKey="name" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Phone" sortKey="number" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" />
+                  <SortableHeader label="City" sortKey="city" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" />
+                  <SortableHeader label="Total Orders" sortKey="totalOrders" currentSort={clientSort} onSort={handleClientSort} align="right" />
+                  <SortableHeader label="Total Spend" sortKey="totalSpend" currentSort={clientSort} onSort={handleClientSort} align="right" />
+                  <SortableHeader label="Total Profit" sortKey="totalProfit" currentSort={clientSort} onSort={handleClientSort} align="right" />
+                  <SortableHeader label="Refunds" sortKey="totalRefunds" currentSort={clientSort} onSort={handleClientSort} align="right" />
+                  <SortableHeader label="Delivered" sortKey="totalDelivered" currentSort={clientSort} onSort={handleClientSort} align="center" />
+                  <SortableHeader label="Cancelled" sortKey="totalCancelled" currentSort={clientSort} onSort={handleClientSort} align="center" className="px-4" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {displayedClients.length === 0 ? (
+                {sortedClients.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-12 text-center text-slate-400">
                       No client records found.
                     </td>
                   </tr>
                 ) : (
-                  displayedClients.map((client) => (
+                  paginatedClients.map((client) => (
                     <tr
                       key={client.clientKey}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
@@ -952,6 +1060,13 @@ function BusinessOverviewContent() {
               </tbody>
             </table>
           </div>
+
+          <TablePagination
+            currentPage={clientPage}
+            totalItems={sortedClients.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setClientPage}
+          />
         </section>
 
         {/* ─── SECTION 4: ORDERS REGISTER ─── */}
@@ -1014,25 +1129,25 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Order No</th>
-                  <th className="py-3 px-3">Source</th>
-                  <th className="py-3 px-4">Client</th>
-                  <th className="py-3 px-4">Items / SKU</th>
-                  <th className="py-3 px-3 text-right">Qty</th>
-                  <th className="py-3 px-3 text-right">Total Price</th>
-                  <th className="py-3 px-3 text-right">Profit</th>
-                  <th className="py-3 px-4 text-center">Status</th>
+                  <SortableHeader label="Order No" sortKey="orderNo" currentSort={orderSort} onSort={handleOrderSort} className="px-4" />
+                  <SortableHeader label="Source" sortKey="source" currentSort={orderSort} onSort={handleOrderSort} defaultDir="asc" />
+                  <SortableHeader label="Client" sortKey="clientName" currentSort={orderSort} onSort={handleOrderSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Items / SKU" sortKey="items" currentSort={orderSort} onSort={handleOrderSort} className="px-4" />
+                  <SortableHeader label="Qty" sortKey="quantity" currentSort={orderSort} onSort={handleOrderSort} align="right" />
+                  <SortableHeader label="Total Price" sortKey="totalPrice" currentSort={orderSort} onSort={handleOrderSort} align="right" />
+                  <SortableHeader label="Profit" sortKey="profit" currentSort={orderSort} onSort={handleOrderSort} align="right" />
+                  <SortableHeader label="Status" sortKey="status" currentSort={orderSort} onSort={handleOrderSort} align="center" defaultDir="asc" className="px-4" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {displayedOrders.length === 0 ? (
+                {sortedOrders.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-slate-400">
                       No orders found matching filters.
                     </td>
                   </tr>
                 ) : (
-                  displayedOrders.map((order) => (
+                  paginatedOrders.map((order) => (
                     <tr
                       key={order.id}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
@@ -1101,6 +1216,13 @@ function BusinessOverviewContent() {
               </tbody>
             </table>
           </div>
+
+          <TablePagination
+            currentPage={orderPage}
+            totalItems={sortedOrders.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setOrderPage}
+          />
         </section>
 
         {/* ─── SECTION 5: EXPENSES BREAKDOWN ─── */}
@@ -1175,22 +1297,22 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Title / Note</th>
-                  <th className="py-3 px-4 text-right">Amount</th>
+                  <SortableHeader label="Date" sortKey="date" currentSort={expenseSort} onSort={handleExpenseSort} className="px-4" />
+                  <SortableHeader label="Category" sortKey="category" currentSort={expenseSort} onSort={handleExpenseSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Title / Note" sortKey="title" currentSort={expenseSort} onSort={handleExpenseSort} defaultDir="asc" className="px-4" />
+                  <SortableHeader label="Amount" sortKey="cost" currentSort={expenseSort} onSort={handleExpenseSort} align="right" className="px-4" />
                   <th className="py-3 px-4 text-right no-print">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {displayedExpenses.length === 0 ? (
+                {sortedExpenses.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-slate-400">
                       No expenses recorded for this selection.
                     </td>
                   </tr>
                 ) : (
-                  displayedExpenses.map((exp) => (
+                  paginatedExpenses.map((exp) => (
                     <tr key={exp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-mono text-slate-500">{exp.date || "—"}</td>
                       <td className="py-3 px-4 font-semibold">
@@ -1221,6 +1343,13 @@ function BusinessOverviewContent() {
               </tbody>
             </table>
           </div>
+
+          <TablePagination
+            currentPage={expensePage}
+            totalItems={sortedExpenses.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setExpensePage}
+          />
         </section>
 
         {/* ─── SECTION 6: REVENUES COMPARISON & DEDUCTIONS ─── */}
@@ -2319,3 +2448,184 @@ function OrderDetailModal({ order, onClose, onUpdateStatus }) {
     </div>
   );
 }
+
+/* ─── 7. TABLE SORTING & PAGINATION HELPERS & COMPONENTS ────────── */
+function sortTableData(list, sortConfig, customAccessors = {}) {
+  if (!sortConfig || !sortConfig.key) return list;
+  const { key, direction } = sortConfig;
+  const multiplier = direction === "asc" ? 1 : -1;
+
+  return [...list].sort((a, b) => {
+    const valA = customAccessors[key] ? customAccessors[key](a) : a[key];
+    const valB = customAccessors[key] ? customAccessors[key](b) : b[key];
+
+    if (valA == null && valB == null) return 0;
+    if (valA == null) return 1 * multiplier;
+    if (valB == null) return -1 * multiplier;
+
+    if (typeof valA === "number" && typeof valB === "number") {
+      return (valA - valB) * multiplier;
+    }
+
+    if (valA instanceof Date && valB instanceof Date) {
+      return (valA.getTime() - valB.getTime()) * multiplier;
+    }
+
+    const numA = Number(valA);
+    const numB = Number(valB);
+    if (
+      !isNaN(numA) &&
+      !isNaN(numB) &&
+      typeof valA !== "boolean" &&
+      typeof valB !== "boolean" &&
+      String(valA).trim() !== "" &&
+      String(valB).trim() !== ""
+    ) {
+      return (numA - numB) * multiplier;
+    }
+
+    return (
+      String(valA).localeCompare(String(valB), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }) * multiplier
+    );
+  });
+}
+
+function SortableHeader({
+  label,
+  sortKey,
+  currentSort,
+  onSort,
+  align = "left",
+  title,
+  className = "",
+  defaultDir = "desc",
+}) {
+  const isActive = currentSort?.key === sortKey;
+  const direction = currentSort?.direction;
+
+  const alignClass =
+    align === "right"
+      ? "justify-end text-right"
+      : align === "center"
+      ? "justify-center text-center"
+      : "justify-start text-left";
+
+  return (
+    <th
+      onClick={() => onSort(sortKey, defaultDir)}
+      title={title || `Click to sort by ${label}`}
+      className={`py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none transition-colors group/th ${
+        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
+      } ${className}`}
+    >
+      <div className={`inline-flex items-center gap-1.5 ${alignClass} w-full`}>
+        <span>{label}</span>
+        <span className="inline-flex items-center shrink-0">
+          {isActive ? (
+            direction === "asc" ? (
+              <svg className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clipRule="evenodd" />
+              </svg>
+            ) : (
+              <svg className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+            )
+          ) : (
+            <svg className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 opacity-60 group-hover/th:opacity-100 group-hover/th:text-slate-500 dark:group-hover/th:text-slate-400 transition-all" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M10 3a1 1 0 01.707.293l3 3a1 1 0 01-1.414 1.414L10 5.414 7.707 7.707a1 1 0 01-1.414-1.414l3-3A1 1 0 0110 3zm-3.707 9.293a1 1 0 011.414 0L10 14.586l2.293-2.293a1 1 0 011.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
+            </svg>
+          )}
+        </span>
+      </div>
+    </th>
+  );
+}
+
+function TablePagination({ currentPage, totalItems, pageSize = 15, onPageChange }) {
+  if (totalItems <= 0) return null;
+
+  const totalPages = Math.ceil(totalItems / pageSize) || 1;
+  const startEntry = (currentPage - 1) * pageSize + 1;
+  const endEntry = Math.min(currentPage * pageSize, totalItems);
+
+  const getPageNumbers = () => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    if (currentPage <= 4) {
+      return [1, 2, 3, 4, 5, "...", totalPages];
+    }
+    if (currentPage >= totalPages - 3) {
+      return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+    }
+    return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
+  };
+
+  const pages = getPageNumbers();
+
+  return (
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 mt-2 border-t border-slate-100 dark:border-slate-800 text-xs no-print">
+      <div className="text-slate-500 dark:text-slate-400">
+        Showing <span className="font-bold text-slate-900 dark:text-white">{startEntry}</span> to{" "}
+        <span className="font-bold text-slate-900 dark:text-white">{endEntry}</span> of{" "}
+        <span className="font-bold text-slate-900 dark:text-white">{totalItems}</span> entries
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span>Prev</span>
+          </button>
+
+          <div className="flex items-center gap-1">
+            {pages.map((p, idx) =>
+              p === "..." ? (
+                <span key={`dots-${idx}`} className="px-2 text-slate-400 font-bold select-none">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => onPageChange(p)}
+                  className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    currentPage === p
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {p}
+                </button>
+              )
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+            disabled={currentPage === totalPages}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <span>Next</span>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
