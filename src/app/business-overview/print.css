@@ -1,0 +1,107 @@
+/* print.css - Executive Report Styling for PDF Export */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 10mm 15mm 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-size: 10pt !important;
+    line-height: 1.3 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide interactive / non-report elements */
+  aside,
+  header.app-header,
+  .no-print,
+  button,
+  input,
+  select,
+  .quick-entry-bar,
+  .filter-controls,
+  .sidebar-container {
+    display: none !important;
+  }
+
+  /* Expand main container to full width */
+  main,
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: transparent !important;
+  }
+
+  /* Report Document Header */
+  .print-header {
+    display: block !important;
+    border-bottom: 2px solid #1e1b4b;
+    padding-bottom: 8px;
+    margin-bottom: 16px;
+  }
+
+  /* Cards & Sections */
+  .kpi-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .kpi-card {
+    border: 1px solid #e5e7eb !important;
+    border-radius: 8px !important;
+    padding: 8px 12px !important;
+    background: #f9fafb !important;
+    break-inside: avoid;
+  }
+
+  .report-section {
+    margin-bottom: 20px !important;
+    break-inside: avoid;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 8.5pt !important;
+  }
+
+  th {
+    background-color: #f3f4f6 !important;
+    color: #374151 !important;
+    font-weight: bold !important;
+    border: 1px solid #d1d5db !important;
+    padding: 4px 6px !important;
+  }
+
+  td {
+    border: 1px solid #e5e7eb !important;
+    padding: 4px 6px !important;
+  }
+
+  tr:nth-child(even) {
+    background-color: #fafafa !important;
+  }
+
+  .badge-auto {
+    border: 1px solid #6366f1 !important;
+    color: #4338ca !important;
+    padding: 1px 4px !important;
+    font-size: 7.5pt !important;
+    border-radius: 3px !important;
+  }
+
+  .badge-manual {
+    border: 1px solid #f59e0b !important;
+    color: #b45309 !important;
+    padding: 1px 4px !important;
+    font-size: 7.5pt !important;
+    border-radius: 3px !important;
+  }
+}
