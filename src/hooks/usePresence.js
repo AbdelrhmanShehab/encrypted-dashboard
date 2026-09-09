@@ -9,6 +9,8 @@ import { db } from "../firebaseConfig";
  * @param {string} userEmail - Optional email if user is logged in
  * @param {string} currentPath - Current page path
  */
+// 
+console.log("")
 export function usePresence(userEmail = null, currentPath = "/") {
     useEffect(() => {
         // Create a unique session ID for this tab/window
