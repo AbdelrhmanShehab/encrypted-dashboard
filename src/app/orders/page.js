@@ -18,6 +18,25 @@ import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
 
+function formatOrderDate(createdAt) {
+  if (!createdAt) return "N/A";
+  if (typeof createdAt.toDate === "function") {
+    return createdAt.toDate().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  const d = new Date(createdAt);
+  return isNaN(d.getTime())
+    ? "N/A"
+    : d.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+}
+
 export default function OrdersPage() {
   return (
     <RoleGuard allowedRoles={["admin", "worker"]}>
@@ -83,8 +102,9 @@ function OrdersContent() {
   const updateStatus = async (order, newStatus) => {
     if (order.status === newStatus) return;
 
-    // PREVENT CONFIRMATION IF PAYMENT IS NOT VERIFIED
-    if (newStatus === 'confirmed' && !order.payment?.paid) {
+    // PREVENT CONFIRMATION IF PAYMENT IS NOT VERIFIED (except manual orders or cash orders)
+    const isDepositExempt = Boolean(order.isManual || order.payment?.method === "cash");
+    if (newStatus === "confirmed" && !order.payment?.paid && !isDepositExempt) {
       alert("Please confirm the payment (deposit) before confirming this order.");
       return;
     }
@@ -380,7 +400,14 @@ function OrdersContent() {
                     }`}
                   >
                     <td className="p-4">
-                      <span className="font-medium text-gray-900 text-sm">#{order.id.slice(0, 6).toUpperCase()}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-gray-900 dark:text-white text-sm">#{order.id.slice(0, 6).toUpperCase()}</span>
+                        {order.isManual && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
+                            Manual
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-4">
                       <div className="flex flex-col">
@@ -390,8 +417,8 @@ function OrdersContent() {
                         <span className="text-xs text-gray-500 dark:text-gray-400">{order.contact?.email || order.customer?.email || order.delivery?.phone}</span>
                       </div>
                     </td>
-                    <td className="p-4 text-sm text-gray-500">
-                      {order.createdAt?.toDate().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    <td className="p-4 text-sm text-gray-500 dark:text-gray-400">
+                      {formatOrderDate(order.createdAt)}
                     </td>
                     <td className="p-4 text-sm font-semibold text-gray-900 dark:text-white">
                       {order.totals?.total?.toLocaleString()} EGP
@@ -537,7 +564,14 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
         {/* MODAL HEADER */}
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
           <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Order Details</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Order Details</h2>
+              {order.isManual && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
+                  Manual ({order.source || "Manual"})
+                </span>
+              )}
+            </div>
             <p className="text-xs text-gray-500 font-mono dark:text-gray-400">ID: {order.id}</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600">
@@ -626,12 +660,19 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 <div className="flex flex-wrap gap-3">
                   <button
                     onClick={() => updateStatus(order, "confirmed")}
-                    disabled={order.status !== "pending" || !order.payment?.paid}
+                    disabled={
+                      order.status !== "pending" ||
+                      (!order.payment?.paid && !order.isManual && order.payment?.method !== "cash")
+                    }
                     className={`px-4 py-2 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] ${
-                      !order.payment?.paid && order.status === "pending" ? "bg-gray-400" : "bg-black dark:bg-indigo-600 dark:hover:bg-indigo-700"
+                      !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.status === "pending"
+                        ? "bg-gray-400"
+                        : "bg-black dark:bg-indigo-600 dark:hover:bg-indigo-700"
                     }`}
                   >
-                    {!order.payment?.paid && order.status === "pending" ? "Verify Deposit First" : "Confirm Order"}
+                    {!order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.status === "pending"
+                      ? "Verify Deposit First"
+                      : "Confirm Order"}
                   </button>
                   <button
                     onClick={() => updateStatus(order, "shipped")}
@@ -831,7 +872,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                     <div className="flex flex-col gap-2">
                       <button
                         onClick={() => handlePaymentVerdict(true)}
-                        disabled={processingVerdict || (isOnline && !hasScreenshot)}
+                        disabled={processingVerdict || (isOnline && !hasScreenshot && !order.isManual)}
                         className="w-full mt-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
                       >
                         {processingVerdict ? (

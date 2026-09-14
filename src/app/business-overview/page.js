@@ -16,7 +16,9 @@ import {
   calculateRevenueMetrics,
   calculateCashflowMetrics,
   exportBusinessOverviewToExcel,
+  validateEgyptianPhone,
 } from "../../utils/businessOverviewUtils";
+
 
 const EXPENSE_CATEGORIES = [
   "Marketing",
@@ -94,9 +96,6 @@ function BusinessOverviewContent() {
   const [selectedItemDetail, setSelectedItemDetail] = useState(null);
   const [selectedClientDetail, setSelectedClientDetail] = useState(null);
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
-
-  // Status updating state for orders
-  const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   /* ─── 1. EXTRACT & FILTER BASE DATA ────────────────────────────── */
   const rawOrders = useMemo(() => {
@@ -398,43 +397,6 @@ function BusinessOverviewContent() {
   }, [sortedExpenses, expensePage]);
 
   /* ─── 4. QUICK ACTIONS HANDLERS ─────────────────────────────────── */
-  const handleUpdateOrderStatus = async (orderId, newStatus) => {
-    if (!user) return;
-    setUpdatingOrderId(orderId);
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/orders", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          orderId,
-          status: newStatus,
-          user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName || "Admin",
-            role: user.role || "admin",
-          },
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      // If modal is open for this order, update local state
-      if (selectedOrderDetail && selectedOrderDetail.id === orderId) {
-        setSelectedOrderDetail((prev) => ({ ...prev, status: newStatus }));
-      }
-    } catch (err) {
-      alert(`Failed to update status: ${err.message}`);
-    } finally {
-      setUpdatingOrderId(null);
-    }
-  };
-
   const handleDeleteExpense = async (expenseId) => {
     if (!confirm("Are you sure you want to delete this expense?")) return;
     try {
@@ -1194,21 +1156,14 @@ function BusinessOverviewContent() {
                         {order.profit.toLocaleString()} EGP
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <select
-                          value={order.status}
-                          disabled={updatingOrderId === order.id}
-                          onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
-                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer outline-none transition-all ${
+                        <span
+                          className={`inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ${
                             ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
                             "bg-slate-100 text-slate-700 border-slate-200"
                           }`}
                         >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st.value} value={st.value}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </select>
+                          {ORDER_STATUSES.find((s) => s.value === order.status)?.label || order.status}
+                        </span>
                       </td>
                     </tr>
                   ))
@@ -1632,7 +1587,6 @@ function BusinessOverviewContent() {
         <OrderDetailModal
           order={selectedOrderDetail}
           onClose={() => setSelectedOrderDetail(null)}
-          onUpdateStatus={handleUpdateOrderStatus}
         />
       )}
     </main>
@@ -1649,61 +1603,230 @@ function QuickManualOrderModal({ products = [], onClose }) {
   const [clientName, setClientName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [clientCity, setClientCity] = useState("Cairo");
-  const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || "");
-  const [customTitle, setCustomTitle] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [totalPrice, setTotalPrice] = useState("");
-  const [status, setStatus] = useState("pending");
+  const [clientAddress, setClientAddress] = useState("");
   const [source, setSource] = useState("instagram");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentPaid, setPaymentPaid] = useState(false);
+  const [status, setStatus] = useState("pending");
   const [orderNumber, setOrderNumber] = useState("");
+  const [shippingFee, setShippingFee] = useState(0);
+  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const selectedProduct = products.find((p) => p.id === selectedProductId);
-
-  useEffect(() => {
-    if (selectedProduct && !totalPrice) {
-      setTotalPrice(Number(selectedProduct.price || 0) * (Number(quantity) || 1));
+  const createNewItem = (p = null) => {
+    if (p) {
+      const v = p.variants?.[0];
+      return {
+        id: Math.random().toString(36).substring(2, 9),
+        productId: p.id,
+        variantId: v?.id || "default",
+        title: p.title || "",
+        price: Number(p.price) || 0,
+        qty: 1,
+        maxStock: v ? Number(v.stock) || 0 : Number(p.totalStock) || 0,
+        cost: Number(p.cost) || 0,
+        color: v?.color || "",
+        size: v?.size || "",
+        image: p.images?.[0] || "",
+        isCustom: false,
+      };
     }
-  }, [selectedProduct, quantity]);
+    return {
+      id: Math.random().toString(36).substring(2, 9),
+      productId: "",
+      variantId: "default",
+      title: "",
+      price: 0,
+      qty: 1,
+      maxStock: null,
+      cost: 0,
+      color: "",
+      size: "",
+      image: "",
+      isCustom: true,
+    };
+  };
+
+  const [items, setItems] = useState(() => [createNewItem(products[0] || null)]);
+
+  // Real-time phone validation
+  const phoneValidation = useMemo(() => {
+    if (!clientPhone.trim()) return { isValid: false, message: "" };
+    return validateEgyptianPhone(clientPhone);
+  }, [clientPhone]);
+
+  // Handle item modifications
+  const handleAddItem = () => {
+    setItems((prev) => [...prev, createNewItem(products[0] || null)]);
+  };
+
+  const handleRemoveItem = (index) => {
+    if (items.length <= 1) return;
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleProductChange = (index, productId) => {
+    setItems((prev) => {
+      const updated = [...prev];
+      if (!productId || productId === "custom") {
+        updated[index] = {
+          ...updated[index],
+          productId: "",
+          variantId: "default",
+          title: "",
+          price: 0,
+          maxStock: null,
+          cost: 0,
+          color: "",
+          size: "",
+          image: "",
+          isCustom: true,
+        };
+      } else {
+        const prod = products.find((p) => p.id === productId);
+        if (prod) {
+          const v = prod.variants?.[0];
+          updated[index] = {
+            ...updated[index],
+            productId: prod.id,
+            variantId: v?.id || "default",
+            title: prod.title || "",
+            price: Number(prod.price) || 0,
+            maxStock: v ? Number(v.stock) || 0 : Number(prod.totalStock) || 0,
+            cost: Number(prod.cost) || 0,
+            color: v?.color || "",
+            size: v?.size || "",
+            image: prod.images?.[0] || "",
+            isCustom: false,
+          };
+        }
+      }
+      return updated;
+    });
+  };
+
+  const handleVariantChange = (index, variantId) => {
+    setItems((prev) => {
+      const updated = [...prev];
+      const it = updated[index];
+      const prod = products.find((p) => p.id === it.productId);
+      if (prod && prod.variants) {
+        const v = prod.variants.find((vr) => vr.id === variantId);
+        if (v) {
+          updated[index] = {
+            ...it,
+            variantId: v.id,
+            color: v.color || "",
+            size: v.size || "",
+            maxStock: Number(v.stock) || 0,
+          };
+        }
+      }
+      return updated;
+    });
+  };
+
+  const handleItemFieldChange = (index, field, val) => {
+    setItems((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: val };
+      return updated;
+    });
+  };
+
+  // Financial calculations
+  const subtotal = useMemo(() => {
+    return items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+  }, [items]);
+
+  const grandTotal = useMemo(() => {
+    return Math.max(0, subtotal + (Number(shippingFee) || 0));
+  }, [subtotal, shippingFee]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!clientName || !totalPrice) {
-      setError("Client name and Total Price are required.");
-      return;
-    }
-    setSaving(true);
     setError("");
 
+    if (!clientName.trim() || clientName.trim().length < 2) {
+      setError("Customer name must be at least 2 characters.");
+      return;
+    }
+
+    const phoneCheck = validateEgyptianPhone(clientPhone);
+    if (!phoneCheck.isValid) {
+      setError(phoneCheck.message || "Please enter a valid Egyptian phone number.");
+      return;
+    }
+
+    if (!clientCity.trim()) {
+      setError("Delivery city is required.");
+      return;
+    }
+
+    if (!clientAddress.trim() || clientAddress.trim().length < 3) {
+      setError("Detailed delivery address is required.");
+      return;
+    }
+
+    if (!items || items.length === 0) {
+      setError("Please add at least one item.");
+      return;
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.title.trim()) {
+        setError(`Item #${i + 1} must have a title.`);
+        return;
+      }
+      if (Number(it.qty) < 1) {
+        setError(`Item #${i + 1} quantity must be at least 1.`);
+        return;
+      }
+      if (Number(it.price) < 0) {
+        setError(`Item #${i + 1} price cannot be negative.`);
+        return;
+      }
+    }
+
+    setSaving(true);
     try {
       const token = await user.getIdToken();
       const payload = {
         orderNumber: orderNumber.trim() || undefined,
         client: {
           name: clientName.trim(),
-          phone: clientPhone.trim(),
+          phone: phoneCheck.normalized,
           city: clientCity.trim(),
+          address: clientAddress.trim(),
         },
-        item: selectedProduct
-          ? {
-              productId: selectedProduct.id,
-              variantId: selectedProduct.variants?.[0]?.id || "default",
-              title: selectedProduct.title,
-              cost: selectedProduct.cost || 0,
-              price: selectedProduct.price || 0,
-            }
-          : {
-              productId: "manual_item",
-              variantId: "default",
-              title: customTitle || "Manual Item",
-              cost: 0,
-              price: Number(totalPrice) / (Number(quantity) || 1),
-            },
-        quantity: Number(quantity) || 1,
-        totalPrice: Number(totalPrice) || 0,
+        items: items.map((it) => ({
+          productId: it.productId || "manual_item",
+          variantId: it.variantId || "default",
+          title: it.title.trim(),
+          qty: Number(it.qty) || 1,
+          price: Number(it.price) || 0,
+          cost: Number(it.cost) || 0,
+          color: it.color || "",
+          size: it.size || "",
+          image: it.image || "",
+        })),
+        totals: {
+          subtotal,
+          shipping: Number(shippingFee) || 0,
+          discount: 0,
+          total: grandTotal,
+        },
+        payment: {
+          method: paymentMethod,
+          paid: Boolean(paymentPaid || status === "delivered"),
+          fullyPaid: Boolean(paymentPaid && status === "delivered"),
+          depositAmount: 0,
+        },
         status,
         source,
+        note: note.trim(),
       };
 
       const res = await fetch("/api/orders/manual", {
@@ -1728,170 +1851,491 @@ function QuickManualOrderModal({ products = [], onClose }) {
     }
   };
 
+  const quickCities = ["Cairo", "Giza", "Alexandria", "Mansoura", "Tanta", "Zagazig"];
+
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-amber-50/40 dark:bg-amber-950/20">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-amber-500 text-white rounded-lg">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-3 md:p-6 overflow-y-auto">
+      <div className="bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 my-auto flex flex-col max-h-[95vh]">
+        {/* HEADER */}
+        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-amber-50/40 dark:bg-amber-950/20 flex-shrink-0">
+          <div className="flex items-center gap-3">
+            <span className="p-2 bg-amber-500 text-white rounded-xl shadow-xs">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
               </svg>
             </span>
             <div>
-              <h3 className="font-bold text-slate-900 dark:text-white">Add Manual Order</h3>
-              <p className="text-xs text-amber-700 dark:text-amber-400">Takes &lt; 1 minute to save</p>
+              <h3 className="font-black text-slate-900 dark:text-white text-base">Create Manual Order</h3>
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Multi-item order with real-time stock deduction & full website sync
+              </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
+          <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
             ✕
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
-          {error && <div className="p-3 bg-rose-50 text-rose-700 rounded-xl font-medium">{error}</div>}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Client Name *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Ahmed Ali"
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              />
-            </div>
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Phone Number</label>
-              <input
-                type="tel"
-                placeholder="01xxxxxxxxx"
-                value={clientPhone}
-                onChange={(e) => setClientPhone(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Item / Product</label>
-              <select
-                value={selectedProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              >
-                <option value="">-- Custom Item --</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.price} EGP)
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">City</label>
-              <input
-                type="text"
-                value={clientCity}
-                onChange={(e) => setClientCity(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              />
-            </div>
-          </div>
-
-          {!selectedProductId && (
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Custom Item Title</label>
-              <input
-                type="text"
-                placeholder="e.g. Custom Jacket Size L"
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              />
+        {/* FORM CONTENT */}
+        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 text-xs custom-scrollbar flex-1">
+          {error && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl font-medium flex items-center gap-2">
+              <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <span>{error}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Quantity</label>
-              <input
-                type="number"
-                min="1"
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              />
+          {/* 1. CUSTOMER DETAILS */}
+          <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+              <h4 className="font-black text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                1. Customer & Delivery Information
+              </h4>
             </div>
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Total Price (EGP) *</label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={totalPrice}
-                onChange={(e) => setTotalPrice(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-indigo-600"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Customer Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Mahmoud Hassan"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                    Phone Number (Egypt) <span className="text-rose-500">*</span>
+                  </label>
+                  {clientPhone && (
+                    <span className={`text-[10px] font-bold ${phoneValidation.isValid ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
+                      {phoneValidation.isValid ? `✓ Valid (${phoneValidation.normalized})` : "✕ Invalid"}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="tel"
+                  required
+                  placeholder="010xxxxxxxx or 011 / 012 / 015"
+                  value={clientPhone}
+                  onChange={(e) => setClientPhone(e.target.value)}
+                  className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border rounded-xl outline-none transition-all ${
+                    !clientPhone
+                      ? "border-slate-200 dark:border-slate-700"
+                      : phoneValidation.isValid
+                      ? "border-emerald-400 focus:ring-2 focus:ring-emerald-500"
+                      : "border-rose-300 focus:ring-2 focus:ring-rose-500"
+                  }`}
+                />
+                {!phoneValidation.isValid && clientPhone.trim().length > 0 && (
+                  <p className="text-[10px] text-rose-500 mt-1">
+                    Must be 11 digits starting with 010, 011, 012, or 015.
+                  </p>
+                )}
+              </div>
             </div>
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Channel Source</label>
-              <select
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-              >
-                <option value="instagram">Instagram</option>
-                <option value="whatsapp">WhatsApp</option>
-                <option value="offline">Offline / Store</option>
-                <option value="manual">Other Manual</option>
-              </select>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  City / Governorate <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Cairo"
+                  value={clientCity}
+                  onChange={(e) => setClientCity(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {quickCities.map((c) => (
+                    <button
+                      type="button"
+                      key={c}
+                      onClick={() => setClientCity(c)}
+                      className={`text-[9px] px-1.5 py-0.5 rounded border ${
+                        clientCity === c
+                          ? "bg-indigo-100 text-indigo-700 border-indigo-300 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700"
+                          : "bg-white text-slate-500 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700"
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Street Address, Building & Apt <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 15 El-Tahrir St, 3rd floor, Apt 6"
+                  value={clientAddress}
+                  onChange={(e) => setClientAddress(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Initial Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+          {/* 2. MULTI-ITEM ORDER BUILDER */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                <h4 className="font-black text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                  2. Order Items ({items.length})
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddItem}
+                className="px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 hover:bg-amber-100 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors border border-amber-200 dark:border-amber-800/60 cursor-pointer"
               >
-                <option value="pending">Pending</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="shipped">Under Shipping</option>
-                <option value="delivered">Delivered</option>
-              </select>
+                <span>+ Add Another Item</span>
+              </button>
             </div>
+
+            <div className="space-y-3">
+              {items.map((item, index) => {
+                const selectedProd = products.find((p) => p.id === item.productId);
+                const hasVariants = Boolean(selectedProd?.variants && selectedProd.variants.length > 0);
+                const isOutOfStock = item.maxStock !== null && item.maxStock <= 0;
+                const exceedsStock = item.maxStock !== null && item.qty > item.maxStock;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs relative space-y-3"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-black text-slate-700 dark:text-slate-300">
+                          Item #{index + 1}
+                        </span>
+                        {item.maxStock !== null && (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              isOutOfStock
+                                ? "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
+                                : exceedsStock
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                            }`}
+                          >
+                            {isOutOfStock
+                              ? "⚠️ Out of Stock (0)"
+                              : exceedsStock
+                              ? `⚠️ Requested (${item.qty}) > Stock (${item.maxStock})`
+                              : `✓ In Stock (${item.maxStock})`}
+                          </span>
+                        )}
+                      </div>
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(index)}
+                          className="text-rose-500 hover:text-rose-700 p-1 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          title="Remove item"
+                        >
+                          ✕ Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      {/* Product Selector */}
+                      <div className="sm:col-span-6">
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Product
+                        </label>
+                        <select
+                          value={item.productId || (item.isCustom ? "custom" : "")}
+                          onChange={(e) => handleProductChange(index, e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          <option value="">-- Choose from Catalog --</option>
+                          {products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.title} ({p.price} EGP) — Stock: {p.totalStock ?? 0}
+                            </option>
+                          ))}
+                          <option value="custom">✏️ Custom / Unlisted Item</option>
+                        </select>
+                      </div>
+
+                      {/* Variant Selector or Custom Title */}
+                      {item.isCustom ? (
+                        <div className="sm:col-span-6">
+                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                            Custom Item Title <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Handmade Leather Belt"
+                            value={item.title}
+                            onChange={(e) => handleItemFieldChange(index, "title", e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      ) : hasVariants ? (
+                        <div className="sm:col-span-6">
+                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                            Variant (Size / Color)
+                          </label>
+                          <select
+                            value={item.variantId}
+                            onChange={(e) => handleVariantChange(index, e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            {selectedProd.variants.map((v, vIdx) => (
+                              <option key={v.id || vIdx} value={v.id}>
+                                {v.title || `${v.color || ""} ${v.size || ""}`.trim() || `Variant ${vIdx + 1}`} ({v.stock} in stock)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <div className="sm:col-span-6">
+                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                            Item Title
+                          </label>
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) => handleItemFieldChange(index, "title", e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pricing & Quantity Row */}
+                    <div className="grid grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Unit Price (EGP) <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          required
+                          value={item.price}
+                          onChange={(e) => handleItemFieldChange(index, "price", Number(e.target.value))}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Quantity <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="flex items-center">
+                          <button
+                            type="button"
+                            onClick={() => handleItemFieldChange(index, "qty", Math.max(1, (Number(item.qty) || 1) - 1))}
+                            className="px-2.5 py-2 bg-slate-200 dark:bg-slate-700 rounded-l-xl font-bold hover:bg-slate-300 transition-colors"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={item.qty}
+                            onChange={(e) => handleItemFieldChange(index, "qty", Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full text-center py-2 bg-slate-50 dark:bg-slate-900 border-y border-slate-200 dark:border-slate-700 font-bold outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleItemFieldChange(index, "qty", (Number(item.qty) || 1) + 1)}
+                            className="px-2.5 py-2 bg-slate-200 dark:bg-slate-700 rounded-r-xl font-bold hover:bg-slate-300 transition-colors"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Line Subtotal
+                        </label>
+                        <div className="px-3 py-2 bg-slate-100 dark:bg-slate-900/60 rounded-xl font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                          {((Number(item.price) || 0) * (Number(item.qty) || 1)).toLocaleString()} EGP
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. ORDER SETTINGS & CHANNELS */}
+          <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <h4 className="font-black text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                3. Channel, Payment & Status
+              </h4>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Channel Source</label>
+                <select
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                >
+                  <option value="instagram">Instagram</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="offline">Offline / Store</option>
+                  <option value="phone">Phone Call</option>
+                  <option value="manual">Other Manual</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Method</label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                >
+                  <option value="cash">Cash on Delivery (COD)</option>
+                  <option value="online">InstaPay / Bank Transfer</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Status</label>
+                <select
+                  value={paymentPaid ? "paid" : "unpaid"}
+                  onChange={(e) => setPaymentPaid(e.target.value === "paid")}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
+                >
+                  <option value="unpaid">⏳ Unpaid / Pending</option>
+                  <option value="paid">✅ Paid / Collected</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Initial Order Status</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="shipped">Under Shipping</option>
+                  <option value="delivered">Delivered</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Shipping Fee (EGP)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={shippingFee}
+                  onChange={(e) => setShippingFee(Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Custom Order # (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="Auto-generated if empty"
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Order # (Optional)</label>
+              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Order Note (Optional)</label>
               <input
                 type="text"
-                placeholder="Auto-generated if blank"
-                value={orderNumber}
-                onChange={(e) => setOrderNumber(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                placeholder="e.g. Special packaging requested, deliver before 5 PM"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          {/* 4. FINANCIAL SUMMARY */}
+          <div className="p-4 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-6">
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase block">Items Subtotal</span>
+                <span className="font-bold text-slate-900 dark:text-white text-sm">
+                  {subtotal.toLocaleString()} EGP
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase block">Shipping</span>
+                <span className="font-bold text-slate-900 dark:text-white text-sm">
+                  {Number(shippingFee || 0).toLocaleString()} EGP
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Grand Total:</span>
+              <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
+                {grandTotal.toLocaleString()} EGP
+              </span>
+            </div>
+          </div>
+
+          {/* FOOTER ACTIONS */}
+          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold rounded-xl"
+              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
+              className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-black rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
-              {saving ? "Saving..." : "Save Manual Order"}
+              {saving ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <span>Saving Order & Deducting Stock...</span>
+                </>
+              ) : (
+                <>
+                  <span>Create Manual Order ({grandTotal.toLocaleString()} EGP)</span>
+                </>
+              )}
             </button>
           </div>
         </form>
@@ -2350,7 +2794,7 @@ function ClientDetailModal({ client, onClose, onSelectOrder }) {
 }
 
 /* 6. ORDER DETAIL MODAL */
-function OrderDetailModal({ order, onClose, onUpdateStatus }) {
+function OrderDetailModal({ order, onClose }) {
   const isManual = Boolean(order.isManual || order.source);
   const items = order.items || [];
   const clientName = `${order.delivery?.firstName || ""} ${order.delivery?.lastName || ""}`.trim() || order.customer?.name || "Guest";
@@ -2421,27 +2865,38 @@ function OrderDetailModal({ order, onClose, onUpdateStatus }) {
             </span>
           </div>
 
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-700 dark:text-slate-300">Status:</span>
-              <select
-                value={order.status}
-                onChange={(e) => onUpdateStatus(order.id, e.target.value)}
-                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
+              <span
+                className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                  ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
+                  "bg-slate-100 text-slate-700 border-slate-200"
+                }`}
               >
-                {ORDER_STATUSES.map((st) => (
-                  <option key={st.value} value={st.value}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
+                {ORDER_STATUSES.find((s) => s.value === order.status)?.label || order.status}
+              </span>
+              <span className="text-[10px] text-slate-400 italic">
+                (Managed on Orders page)
+              </span>
             </div>
-            <button
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 font-bold rounded-xl text-slate-600 dark:text-slate-400"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/orders?search=${order.id}`}
+                className="px-3.5 py-1.5 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
+              >
+                <span>Manage in Orders</span>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </Link>
+              <button
+                onClick={onClose}
+                className="px-4 py-1.5 bg-slate-100 dark:bg-slate-800 font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       </div>

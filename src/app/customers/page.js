@@ -9,6 +9,13 @@ import Image from "next/image";
 
 import RoleGuard from "../../components/RoleGuard";
 
+function parseOrderDate(createdAt) {
+    if (!createdAt) return null;
+    if (typeof createdAt.toDate === "function") return createdAt.toDate();
+    const d = new Date(createdAt);
+    return isNaN(d.getTime()) ? null : d;
+}
+
 export default function CustomersPage() {
     return (
         <RoleGuard allowedRoles={["admin", "worker"]}>
@@ -68,7 +75,7 @@ function CustomersContent() {
                     phone: order.delivery?.phone || "",
                     totalSpent: 0,
                     purchaseHistory: [],
-                    lastOrderDate: order.createdAt?.toDate() || null,
+                    lastOrderDate: parseOrderDate(order.createdAt),
                 };
             } else {
                 // If we found an older order, let's update name and phone if current mapped is empty
@@ -80,7 +87,7 @@ function CustomersContent() {
                 }
 
                 // Update last order date if this order is strictly newer
-                const currentOrderDate = order.createdAt?.toDate();
+                const currentOrderDate = parseOrderDate(order.createdAt);
                 if (currentOrderDate && customerMap[email].lastOrderDate) {
                     if (currentOrderDate > customerMap[email].lastOrderDate) {
                         customerMap[email].lastOrderDate = currentOrderDate;
@@ -279,8 +286,8 @@ function CustomersContent() {
 function CustomerProfileModal({ customer, onClose }) {
     // Sort purchase history desc by date
     const sortedHistory = [...customer.purchaseHistory].sort((a, b) => {
-        const d1 = a.createdAt?.toDate() || 0;
-        const d2 = b.createdAt?.toDate() || 0;
+        const d1 = parseOrderDate(a.createdAt)?.getTime() || 0;
+        const d2 = parseOrderDate(b.createdAt)?.getTime() || 0;
         return d2 - d1;
     });
 
@@ -353,7 +360,7 @@ function CustomerProfileModal({ customer, onClose }) {
                                                     <div className="text-[10px] text-gray-400 mt-0.5">{order.items.length} items</div>
                                                 </td>
                                                 <td className="p-3 text-sm text-gray-500 dark:text-gray-400">
-                                                    {order.createdAt?.toDate().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                    {parseOrderDate(order.createdAt)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || 'N/A'}
                                                 </td>
                                                 <td className="p-3 text-sm font-bold text-gray-900 dark:text-white">
                                                     {(order.totals?.total || 0).toLocaleString()} EGP

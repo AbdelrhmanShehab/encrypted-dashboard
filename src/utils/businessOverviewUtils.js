@@ -575,3 +575,89 @@ export function exportBusinessOverviewToExcel({
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+/* ─── 8. VALIDATION UTILITIES ───────────────────────────────────── */
+/**
+ * Validates Egyptian mobile phone numbers (010, 011, 012, 015 with 11 digits)
+ * Handles optional +20, 0020, or 20 prefixes.
+ */
+export function validateEgyptianPhone(phone) {
+  if (!phone || typeof phone !== 'string') {
+    return {
+      isValid: false,
+      normalized: '',
+      message: 'Phone number is required.',
+    };
+  }
+
+  const cleaned = phone.trim().replace(/[\s\-\(\)]/g, '');
+  const egRegex = /^(?:\+?20|0020|20)?(1[0125][0-9]{8})$/;
+  const match = cleaned.match(egRegex);
+
+  if (!match) {
+    return {
+      isValid: false,
+      normalized: cleaned,
+      message: 'Invalid Egyptian phone number. Must be 11 digits starting with 010, 011, 012, or 015.',
+    };
+  }
+
+  return {
+    isValid: true,
+    normalized: `0${match[1]}`,
+    message: '',
+  };
+}
+
+/**
+ * Validates a manual order payload including client info and items.
+ */
+export function validateManualOrderPayload(data = {}) {
+  const { client = {}, items = [] } = data;
+
+  // Validate client name
+  if (!client.name || typeof client.name !== 'string' || client.name.trim().length < 2) {
+    return { isValid: false, error: 'Client name must be at least 2 characters.' };
+  }
+
+  // Validate phone number
+  const phoneValidation = validateEgyptianPhone(client.phone);
+  if (!phoneValidation.isValid) {
+    return { isValid: false, error: phoneValidation.message };
+  }
+
+  // Validate address
+  if (!client.address || typeof client.address !== 'string' || client.address.trim().length < 3) {
+    return { isValid: false, error: 'Detailed delivery address is required.' };
+  }
+
+  // Validate city
+  if (!client.city || typeof client.city !== 'string' || client.city.trim().length < 2) {
+    return { isValid: false, error: 'Delivery city is required.' };
+  }
+
+  // Validate items
+  if (!Array.isArray(items) || items.length === 0) {
+    return { isValid: false, error: 'Order must contain at least one item.' };
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it.title || typeof it.title !== 'string' || it.title.trim().length === 0) {
+      return { isValid: false, error: `Item #${i + 1} must have a valid title.` };
+    }
+    const qty = Number(it.qty);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return { isValid: false, error: `Item "${it.title}" must have a quantity of at least 1.` };
+    }
+    const price = Number(it.price);
+    if (isNaN(price) || price < 0) {
+      return { isValid: false, error: `Item "${it.title}" must have a valid non-negative price.` };
+    }
+  }
+
+  return {
+    isValid: true,
+    normalizedPhone: phoneValidation.normalized,
+  };
+}

@@ -29,7 +29,8 @@ export function usePresence(userEmail = null, currentPath = "/") {
                 console.error("Presence update error:", err);
             }
         };
-
+// 
+// 
         // Initial heartbeat
         updatePresence();
 

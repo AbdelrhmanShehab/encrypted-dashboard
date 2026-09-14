@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
+import { validateManualOrderPayload } from '../../../../utils/businessOverviewUtils';
 
 export async function POST(request) {
   const authUser = await verifyAuth(request);
@@ -11,23 +12,32 @@ export async function POST(request) {
     const {
       orderNumber,
       client = {},
-      item = {},
       items = [],
+      item = null, // Backward compatibility
       quantity = 1,
       totalPrice = 0,
+      totals = {},
       status = 'pending',
       source = 'manual',
+      payment = {},
       note = '',
     } = data;
 
-    const db = getAdminDb();
-    const orderRef = db.collection('orders').doc();
-    const orderId = orderRef.id;
-
-    // Consolidate items list
+    // Build consolidated items list
     let orderItems = [];
-    if (items && items.length > 0) {
-      orderItems = items;
+    if (Array.isArray(items) && items.length > 0) {
+      orderItems = items.map((it) => ({
+        productId: it.productId || 'manual_item',
+        variantId: it.variantId || 'default',
+        title: it.title || 'Manual Item',
+        qty: Number(it.qty) || 1,
+        price: Number(it.price) || 0,
+        cost: Number(it.cost) || 0,
+        color: it.color || '',
+        size: it.size || '',
+        image: it.image || '',
+        returnedQty: 0,
+      }));
     } else if (item && (item.title || item.productId)) {
       orderItems = [
         {
@@ -35,8 +45,11 @@ export async function POST(request) {
           variantId: item.variantId || 'default',
           title: item.title || 'Manual Item',
           qty: Number(quantity) || 1,
-          price: Number(totalPrice) / (Number(quantity) || 1),
+          price: (Number(totalPrice) || Number(item.price) || 0) / (Number(quantity) || 1),
           cost: Number(item.cost) || 0,
+          color: item.color || '',
+          size: item.size || '',
+          image: item.image || '',
           returnedQty: 0,
         },
       ];
@@ -45,28 +58,50 @@ export async function POST(request) {
         {
           productId: 'manual_custom',
           variantId: 'default',
-          title: 'Custom Order',
+          title: 'Custom Item',
           qty: Number(quantity) || 1,
-          price: Number(totalPrice) / (Number(quantity) || 1),
+          price: Number(totalPrice) || 0,
           cost: 0,
           returnedQty: 0,
         },
       ];
     }
 
-    // Format client & delivery info
-    const firstName = client.name ? client.name.split(' ')[0] : 'Customer';
-    const lastName = client.name ? client.name.split(' ').slice(1).join(' ') : '';
-    const phone = client.phone || '';
-    const email = client.email || `${phone || orderId.slice(0, 6)}@manual-client.com`;
-    const city = client.city || 'Cairo';
-    const address = client.address || '';
+    // Validate manual order payload
+    const validation = validateManualOrderPayload({ client, items: orderItems });
+    if (!validation.isValid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+
+    const db = getAdminDb();
+    const orderRef = db.collection('orders').doc();
+    const orderId = orderRef.id;
+
+    // Calculate totals
+    const calculatedSubtotal = orderItems.reduce((sum, it) => sum + it.price * it.qty, 0);
+    const shipping = Number(totals.shipping) || 0;
+    const discount = Number(totals.discount) || 0;
+    const grandTotal = totals.total != null ? Number(totals.total) : Math.max(0, calculatedSubtotal + shipping - discount);
+
+    // Format customer & delivery info
+    const trimmedName = client.name.trim();
+    const nameParts = trimmedName.split(' ');
+    const firstName = nameParts[0] || 'Customer';
+    const lastName = nameParts.slice(1).join(' ') || '';
+    const phone = validation.normalizedPhone;
+    const email = client.email?.trim() || `${phone}@manual-client.com`;
+    const city = client.city?.trim() || 'Cairo';
+    const address = client.address?.trim() || '';
+
+    // Payment info
+    const paymentMethod = payment.method || (source === 'offline' ? 'cash' : 'online');
+    const isPaid = Boolean(payment.paid || status === 'delivered');
 
     const newOrder = {
-      orderNumber: orderNumber || `ORD-M-${Math.floor(100000 + Math.random() * 900000)}`,
+      orderNumber: orderNumber?.trim() || `ORD-M-${Math.floor(100000 + Math.random() * 900000)}`,
       customer: {
         id: client.id || null,
-        name: client.name || 'Customer',
+        name: trimmedName,
         email,
         phone,
       },
@@ -83,16 +118,16 @@ export async function POST(request) {
       },
       items: orderItems,
       totals: {
-        subtotal: Number(totalPrice) || 0,
-        shipping: 0,
-        discount: 0,
-        total: Number(totalPrice) || 0,
+        subtotal: calculatedSubtotal,
+        shipping,
+        discount,
+        total: grandTotal,
       },
       payment: {
-        method: source === 'offline' ? 'cash' : 'online',
-        paid: status === 'delivered',
-        fullyPaid: status === 'delivered',
-        depositAmount: 0,
+        method: paymentMethod,
+        paid: isPaid,
+        fullyPaid: Boolean(payment.fullyPaid || status === 'delivered'),
+        depositAmount: Number(payment.depositAmount) || 0,
       },
       status: status || 'pending',
       source: source || 'manual',
@@ -100,51 +135,103 @@ export async function POST(request) {
       note: note || '',
       createdAt: new Date(),
       updatedAt: new Date(),
-      createdBy: authUser ? { uid: authUser.uid, email: authUser.email || '', name: authUser.name || 'Admin' } : null,
+      createdBy: authUser
+        ? { uid: authUser.uid, email: authUser.email || '', name: authUser.displayName || authUser.name || 'Admin' }
+        : null,
       isArchived: false,
     };
 
-    // If item links to a real product, deduct stock gracefully
-    if (orderItems.length > 0) {
-      for (const it of orderItems) {
-        if (it.productId && it.productId !== 'manual_item' && it.productId !== 'manual_custom') {
-          try {
-            const pRef = db.collection('products').doc(it.productId);
-            const pSnap = await pRef.get();
-            if (pSnap.exists) {
-              const pData = pSnap.data();
-              const variants = pData.variants || [];
-              let updatedVariants = false;
-              variants.forEach((v) => {
-                if (v.id === it.variantId || (!it.variantId && variants.length === 1)) {
-                  v.stock = Math.max(0, (v.stock || 0) - (it.qty || 1));
-                  updatedVariants = true;
-                }
-              });
-              if (updatedVariants) {
-                const totalStock = variants.reduce((s, v) => s + (v.stock || 0), 0);
-                await pRef.update({ variants, totalStock });
-              }
-            }
-          } catch (stockErr) {
-            console.warn('⚠️ [API/Orders/Manual] Stock deduction warning:', stockErr.message);
-          }
+    // Atomic Stock Deduction and Order Creation via Transaction
+    await db.runTransaction(async (transaction) => {
+      // 1. Collect unique catalog product IDs
+      const productIdsToFetch = [
+        ...new Set(
+          orderItems
+            .filter((it) => it.productId && !it.productId.startsWith('manual_'))
+            .map((it) => it.productId)
+        ),
+      ];
+
+      const productDocs = {};
+      for (const pId of productIdsToFetch) {
+        const pRef = db.collection('products').doc(pId);
+        const pSnap = await transaction.get(pRef);
+        if (pSnap.exists) {
+          productDocs[pId] = { ref: pRef, data: pSnap.data() };
         }
       }
-    }
 
-    await orderRef.set(newOrder);
+      // 2. Validate and deduct stock for each order item
+      for (let i = 0; i < orderItems.length; i++) {
+        const it = orderItems[i];
+        if (!it.productId || it.productId.startsWith('manual_')) continue;
 
-    // Activity logging
+        const productEntry = productDocs[it.productId];
+        if (!productEntry) continue;
+
+        const pData = productEntry.data;
+        const variants = pData.variants || [];
+
+        // Snapshot cost & image if available
+        if (!it.cost && pData.cost != null) {
+          orderItems[i].cost = Number(pData.cost) || 0;
+        }
+        if (!it.image && Array.isArray(pData.images) && pData.images[0]) {
+          orderItems[i].image = pData.images[0];
+        }
+
+        // Match variant
+        let variantFound = false;
+        for (const v of variants) {
+          if (v.id === it.variantId || (!it.variantId && variants.length === 1)) {
+            variantFound = true;
+            if ((v.stock || 0) < it.qty) {
+              throw new Error(
+                `Insufficient stock for "${it.title}". Available: ${v.stock || 0}, requested: ${it.qty}`
+              );
+            }
+            v.stock -= it.qty;
+            pData.totalStock = Math.max(0, (pData.totalStock || 0) - it.qty);
+            break;
+          }
+        }
+
+        if (!variantFound && variants.length > 0) {
+          // If variant wasn't found by ID, deduct from first variant or totalStock
+          const firstVariant = variants[0];
+          firstVariant.stock = Math.max(0, (firstVariant.stock || 0) - it.qty);
+          pData.totalStock = Math.max(0, (pData.totalStock || 0) - it.qty);
+        }
+      }
+
+      // 3. Write product updates
+      for (const pId in productDocs) {
+        const { ref, data } = productDocs[pId];
+        const calculatedTotal = (data.variants || []).reduce(
+          (sum, v) => sum + (Number(v.stock) || 0),
+          0
+        );
+        transaction.update(ref, {
+          variants: data.variants || [],
+          totalStock: calculatedTotal,
+        });
+      }
+
+      // 4. Create the order
+      newOrder.items = orderItems;
+      transaction.set(orderRef, newOrder);
+    });
+
+    // Activity log entry
     if (authUser) {
       try {
         await db.collection('activity_logs').add({
           action: 'Created Manual Order',
-          details: `Added manual order ${newOrder.orderNumber} for ${client.name || 'Client'} (${totalPrice} EGP, Source: ${source})`,
+          details: `Added manual order ${newOrder.orderNumber} for ${trimmedName} (${grandTotal.toLocaleString()} EGP, ${orderItems.length} items, Source: ${source})`,
           user: {
             uid: authUser.uid,
             email: authUser.email || '',
-            name: authUser.name || 'Admin',
+            name: authUser.displayName || authUser.name || 'Admin',
           },
           timestamp: new Date(),
         });
@@ -164,7 +251,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('❌ [API/Orders/Manual] POST Error:', error);
     return NextResponse.json(
-      { error: 'Failed to create manual order', details: error.message },
+      { error: error.message || 'Failed to create manual order' },
       { status: 500 }
     );
   }
