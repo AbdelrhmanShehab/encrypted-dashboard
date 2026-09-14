@@ -591,7 +591,7 @@ export function validateEgyptianPhone(phone) {
   }
 
   const cleaned = phone.trim().replace(/[\s\-\(\)]/g, '');
-  const egRegex = /^(?:\+?20|0020|20)?(1[0125][0-9]{8})$/;
+  const egRegex = /^(?:\+?20|0020|20)?0?(1[0125][0-9]{8})$/;
   const match = cleaned.match(egRegex);
 
   if (!match) {
