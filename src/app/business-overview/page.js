@@ -485,11 +485,10 @@ function BusinessOverviewContent() {
                 <button
                   key={p.id}
                   onClick={() => setDateFilter(p.id)}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    dateFilter === p.id
-                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${dateFilter === p.id
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
                 >
                   {p.label}
                 </button>
@@ -534,16 +533,7 @@ function BusinessOverviewContent() {
                 Excel Export
               </button>
 
-              <button
-                onClick={handleExportPDF}
-                className="flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all hover:scale-[1.02] cursor-pointer"
-                title="Print or Save PDF document"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                </svg>
-                PDF Export
-              </button>
+
             </div>
           </div>
         </header>
@@ -777,19 +767,17 @@ function BusinessOverviewContent() {
                 <button
                   key={tab.id}
                   onClick={() => setSelectedTable(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                    selectedTable === tab.id
-                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-black"
-                      : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedTable === tab.id
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-black"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    }`}
                 >
                   {tab.label}
                   {tab.count !== undefined && (
-                    <span className={`ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] ${
-                      selectedTable === tab.id
-                        ? "bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                    }`}>
+                    <span className={`ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] ${selectedTable === tab.id
+                      ? "bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300"
+                      : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                      }`}>
                       {tab.count}
                     </span>
                   )}
@@ -800,9 +788,8 @@ function BusinessOverviewContent() {
         </div>
 
         {/* ─── SECTION 2: ITEMS PERFORMANCE ─── */}
-        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${
-          selectedTable === "all" || selectedTable === "items" ? "block" : "hidden print:block"
-        }`}>
+        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${selectedTable === "all" || selectedTable === "items" ? "block" : "hidden print:block"
+          }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div>
               <div className="flex items-center gap-2">
@@ -915,9 +902,8 @@ function BusinessOverviewContent() {
         </section>
 
         {/* ─── SECTION 3: CLIENTS PERFORMANCE ─── */}
-        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${
-          selectedTable === "all" || selectedTable === "clients" ? "block" : "hidden print:block"
-        }`}>
+        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${selectedTable === "all" || selectedTable === "clients" ? "block" : "hidden print:block"
+          }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div>
               <div className="flex items-center gap-2">
@@ -1032,9 +1018,8 @@ function BusinessOverviewContent() {
         </section>
 
         {/* ─── SECTION 4: ORDERS REGISTER ─── */}
-        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${
-          selectedTable === "all" || selectedTable === "orders" ? "block" : "hidden print:block"
-        }`}>
+        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${selectedTable === "all" || selectedTable === "orders" ? "block" : "hidden print:block"
+          }`}>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
             <div>
               <div className="flex items-center gap-2">
@@ -1157,10 +1142,9 @@ function BusinessOverviewContent() {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span
-                          className={`inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-                            ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
+                          className={`inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ${ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
                             "bg-slate-100 text-slate-700 border-slate-200"
-                          }`}
+                            }`}
                         >
                           {ORDER_STATUSES.find((s) => s.value === order.status)?.label || order.status}
                         </span>
@@ -1181,9 +1165,8 @@ function BusinessOverviewContent() {
         </section>
 
         {/* ─── SECTION 5: EXPENSES BREAKDOWN ─── */}
-        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${
-          selectedTable === "all" || selectedTable === "expenses" ? "block" : "hidden print:block"
-        }`}>
+        <section className={`report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs ${selectedTable === "all" || selectedTable === "expenses" ? "block" : "hidden print:block"
+          }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div>
               <div className="flex items-center gap-2">
@@ -1232,11 +1215,10 @@ function BusinessOverviewContent() {
                 <div
                   key={cat}
                   onClick={() => setExpenseCategoryFilter(expenseCategoryFilter === cat ? "all" : cat)}
-                  className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                    expenseCategoryFilter === cat
-                      ? "border-rose-500 bg-rose-50/50 dark:bg-rose-950/20"
-                      : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
-                  }`}
+                  className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${expenseCategoryFilter === cat
+                    ? "border-rose-500 bg-rose-50/50 dark:bg-rose-950/20"
+                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                    }`}
                 >
                   <div className="text-[10px] font-bold text-slate-400 truncate uppercase">{cat}</div>
                   <div className="text-sm font-black text-rose-600 dark:text-rose-400 mt-1">
@@ -1344,21 +1326,19 @@ function BusinessOverviewContent() {
             <div className="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
               <div
                 style={{
-                  width: `${
-                    revenueMetrics.revenueBeforeRefunds > 0
-                      ? (revenueMetrics.websiteRevenue / revenueMetrics.revenueBeforeRefunds) * 100
-                      : 50
-                  }%`,
+                  width: `${revenueMetrics.revenueBeforeRefunds > 0
+                    ? (revenueMetrics.websiteRevenue / revenueMetrics.revenueBeforeRefunds) * 100
+                    : 50
+                    }%`,
                 }}
                 className="bg-indigo-600 h-full transition-all duration-500"
               />
               <div
                 style={{
-                  width: `${
-                    revenueMetrics.revenueBeforeRefunds > 0
-                      ? (revenueMetrics.manualRevenue / revenueMetrics.revenueBeforeRefunds) * 100
-                      : 50
-                  }%`,
+                  width: `${revenueMetrics.revenueBeforeRefunds > 0
+                    ? (revenueMetrics.manualRevenue / revenueMetrics.revenueBeforeRefunds) * 100
+                    : 50
+                    }%`,
                 }}
                 className="bg-amber-500 h-full transition-all duration-500"
               />
@@ -1928,13 +1908,12 @@ function QuickManualOrderModal({ products = [], onClose }) {
                   placeholder="010xxxxxxxx or 011 / 012 / 015"
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
-                  className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border rounded-xl outline-none transition-all ${
-                    !clientPhone
-                      ? "border-slate-200 dark:border-slate-700"
-                      : phoneValidation.isValid
+                  className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border rounded-xl outline-none transition-all ${!clientPhone
+                    ? "border-slate-200 dark:border-slate-700"
+                    : phoneValidation.isValid
                       ? "border-emerald-400 focus:ring-2 focus:ring-emerald-500"
                       : "border-rose-300 focus:ring-2 focus:ring-rose-500"
-                  }`}
+                    }`}
                 />
                 {!phoneValidation.isValid && clientPhone.trim().length > 0 && (
                   <p className="text-[10px] text-rose-500 mt-1">
@@ -1963,11 +1942,10 @@ function QuickManualOrderModal({ products = [], onClose }) {
                       type="button"
                       key={c}
                       onClick={() => setClientCity(c)}
-                      className={`text-[9px] px-1.5 py-0.5 rounded border ${
-                        clientCity === c
-                          ? "bg-indigo-100 text-indigo-700 border-indigo-300 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700"
-                          : "bg-white text-slate-500 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700"
-                      }`}
+                      className={`text-[9px] px-1.5 py-0.5 rounded border ${clientCity === c
+                        ? "bg-indigo-100 text-indigo-700 border-indigo-300 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700"
+                        : "bg-white text-slate-500 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700"
+                        }`}
                     >
                       {c}
                     </button>
@@ -2028,19 +2006,18 @@ function QuickManualOrderModal({ products = [], onClose }) {
                         </span>
                         {item.maxStock !== null && (
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              isOutOfStock
-                                ? "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
-                                : exceedsStock
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${isOutOfStock
+                              ? "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
+                              : exceedsStock
                                 ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
                                 : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                            }`}
+                              }`}
                           >
                             {isOutOfStock
                               ? "⚠️ Out of Stock (0)"
                               : exceedsStock
-                              ? `⚠️ Requested (${item.qty}) > Stock (${item.maxStock})`
-                              : `✓ In Stock (${item.maxStock})`}
+                                ? `⚠️ Requested (${item.qty}) > Stock (${item.maxStock})`
+                                : `✓ In Stock (${item.maxStock})`}
                           </span>
                         )}
                       </div>
@@ -2869,10 +2846,9 @@ function OrderDetailModal({ order, onClose }) {
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-700 dark:text-slate-300">Status:</span>
               <span
-                className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                  ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
+                className={`text-xs font-bold px-3 py-1 rounded-full border ${ORDER_STATUSES.find((s) => s.value === order.status)?.color ||
                   "bg-slate-100 text-slate-700 border-slate-200"
-                }`}
+                  }`}
               >
                 {ORDER_STATUSES.find((s) => s.value === order.status)?.label || order.status}
               </span>
@@ -2965,16 +2941,15 @@ function SortableHeader({
     align === "right"
       ? "justify-end text-right"
       : align === "center"
-      ? "justify-center text-center"
-      : "justify-start text-left";
+        ? "justify-center text-center"
+        : "justify-start text-left";
 
   return (
     <th
       onClick={() => onSort(sortKey, defaultDir)}
       title={title || `Click to sort by ${label}`}
-      className={`py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none transition-colors group/th ${
-        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
-      } ${className}`}
+      className={`py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none transition-colors group/th ${align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
+        } ${className}`}
     >
       <div className={`inline-flex items-center gap-1.5 ${alignClass} w-full`}>
         <span>{label}</span>
@@ -3055,11 +3030,10 @@ function TablePagination({ currentPage, totalItems, pageSize = 15, onPageChange 
                   key={p}
                   type="button"
                   onClick={() => onPageChange(p)}
-                  className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    currentPage === p
-                      ? "bg-indigo-600 text-white shadow-xs"
-                      : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
-                  }`}
+                  className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === p
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                    }`}
                 >
                   {p}
                 </button>
