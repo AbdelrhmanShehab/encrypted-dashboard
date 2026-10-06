@@ -2824,11 +2824,11 @@ function OrderDetailModal({ order, onClose }) {
               {items.map((it, i) => (
                 <div key={i} className="p-2.5 flex justify-between items-center">
                   <div>
-                    <div className="font-bold text-slate-900 dark:text-white">{it.title}</div>
-                    <div className="text-slate-400 text-[11px]">Qty: {it.qty} {it.returnedQty ? `(${it.returnedQty} returned)` : ""}</div>
+                    <div className="font-bold text-slate-900 dark:text-white">{it.title || it.productName || "Item"}</div>
+                    <div className="text-slate-400 text-[11px]">Qty: {it.qty || it.quantity || 1} {it.returnedQty ? `(${it.returnedQty} returned)` : ""}</div>
                   </div>
                   <div className="font-bold text-slate-900 dark:text-white">
-                    {(it.price * it.qty).toLocaleString()} EGP
+                    {((it.price || 0) * (it.qty || it.quantity || 1)).toLocaleString()} EGP
                   </div>
                 </div>
               ))}

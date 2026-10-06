@@ -44,6 +44,7 @@ export default function EditProductPage() {
 
   // For adding new variants
   const [newVariant, setNewVariant] = useState({ color: "", size: "", stock: 0 });
+  const [variantsModified, setVariantsModified] = useState(false);
 
   /* ---------------- LOAD DATA ---------------- */
   useEffect(() => {
@@ -101,17 +102,30 @@ export default function EditProductPage() {
       alert("Please enter color and size");
       return;
     }
-    const id = Date.now().toString();
-    setVariants([...variants, { ...newVariant, id }]);
+    const colorClean = newVariant.color.trim();
+    const sizeClean = newVariant.size.trim();
+    const vid = `${colorClean}-${sizeClean}`.toLowerCase().replace(/\s/g, "");
+
+    if (variants.some(v => v.id === vid)) {
+      alert("A variant with this color and size already exists");
+      return;
+    }
+
+    const stockVal = Math.max(0, parseInt(newVariant.stock) || 0);
+    setVariants([...variants, { color: colorClean, size: sizeClean, stock: stockVal, id: vid }]);
     setNewVariant({ color: "", size: "", stock: 0 });
+    setVariantsModified(true);
   };
 
   const removeVariant = (vid) => {
     setVariants(variants.filter(v => v.id !== vid));
+    setVariantsModified(true);
   };
 
   const updateVariantStock = (vid, stock) => {
-    setVariants(variants.map(v => v.id === vid ? { ...v, stock: Number(stock) } : v));
+    const stockVal = Math.max(0, parseInt(stock) || 0);
+    setVariants(variants.map(v => v.id === vid ? { ...v, stock: stockVal } : v));
+    setVariantsModified(true);
   };
 
   /* ---------------- SAVE ---------------- */
@@ -121,7 +135,7 @@ export default function EditProductPage() {
     if (!form.title.trim()) return setError("Title required");
     if (!form.price || Number(form.price) <= 0) return setError("Valid price required");
     if (form.cost && Number(form.cost) < 0) return setError("Cost cannot be negative");
-    if (!variants.length) return setError("At least one variant is required");
+    if (variantsModified && !variants.length) return setError("At least one variant is required");
 
     try {
       setSaving(true);
@@ -145,9 +159,13 @@ export default function EditProductPage() {
         cost: form.cost ? Number(form.cost) : null,
         status: form.status,
         isBestSeller: form.isBestSeller,
-        variants,
         images: updatedImages,
       };
+
+      // Only include variants if the admin explicitly modified inventory
+      if (variantsModified) {
+        updateData.variants = variants;
+      }
 
       const token = user ? await user.getIdToken() : '';
       const res = await fetch(`/api/products/${id}`, {
