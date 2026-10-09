@@ -35,9 +35,9 @@ function ProductsContent() {
   const [bestSellerFilter, setBestSellerFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
 
-  // Pagination State
+  // Pagination State (Default 15 items per page, consistent with Orders and Business Overview)
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(15);
 
   // Data State
   const [products, setProducts] = useState([]);
@@ -45,31 +45,29 @@ function ProductsContent() {
   const [loading, setLoading] = useState(true);
   const [productToDelete, setProductToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
 
   // Fetch all products
   const fetchAllProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const productsRef = collection(db, "products");
-      const q = query(productsRef, orderBy("createdAt", "desc"));
-      const snap = await getDocs(q);
+      const snap = await getDocs(collection(db, "products"));
 
-      const docs = snap.docs
-        .map((docItem) => {
-          const data = docItem.data();
-          const totalStock = Array.isArray(data.variants)
-            ? data.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
-            : Number(data.stock) || 0;
+      const docs = snap.docs.map((docItem) => {
+        const data = docItem.data();
+        const totalStock = Array.isArray(data.variants)
+          ? data.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+          : Number(data.stock) || 0;
 
-          return {
-            id: docItem.id,
-            ...data,
-            totalStock,
-            price: Number(data.price || 0),
-            createdAt: data.createdAt || null,
-          };
-        })
-        .filter((p) => !p.isArchived);
+        return {
+          id: docItem.id,
+          ...data,
+          isArchived: Boolean(data.isArchived || data.status === "archived"),
+          totalStock,
+          price: Number(data.price || 0),
+          createdAt: data.createdAt || null,
+        };
+      });
 
       setProducts(docs);
     } catch (err) {
@@ -112,16 +110,30 @@ function ProductsContent() {
 
   // Overall Catalog Stats
   const stats = useMemo(() => {
-    const total = products.length;
-    const active = products.filter((p) => p.status === "active").length;
-    const outOfStock = products.filter((p) => p.totalStock === 0).length;
-    const lowStock = products.filter((p) => p.totalStock > 0 && p.totalStock < 5).length;
-    return { total, active, outOfStock, lowStock };
+    const activeProducts = products.filter((p) => !p.isArchived);
+    const total = activeProducts.length;
+    const active = activeProducts.filter((p) => p.status === "active").length;
+    const outOfStock = activeProducts.filter((p) => p.totalStock === 0).length;
+    const lowStock = activeProducts.filter((p) => p.totalStock > 0 && p.totalStock < 5).length;
+    const archived = products.filter((p) => p.isArchived).length;
+    return { total, active, outOfStock, lowStock, archived };
   }, [products]);
 
   // Filter & Sort
   const filteredProducts = useMemo(() => {
     let list = [...products];
+
+    // Status filter (Active Catalog / Active Only / Draft Only / Archived)
+    if (statusFilter === "archived") {
+      list = list.filter((p) => p.isArchived);
+    } else if (statusFilter === "active") {
+      list = list.filter((p) => !p.isArchived && p.status === "active");
+    } else if (statusFilter === "draft") {
+      list = list.filter((p) => !p.isArchived && p.status === "draft");
+    } else {
+      // "all" defaults to all active catalog products (non-archived)
+      list = list.filter((p) => !p.isArchived);
+    }
 
     // Search filter
     if (searchTerm.trim() !== "") {
@@ -148,11 +160,6 @@ function ProductsContent() {
       list = list.filter((p) => p.totalStock === 0);
     }
 
-    // Status filter (Active / Draft)
-    if (statusFilter !== "all") {
-      list = list.filter((p) => p.status === statusFilter);
-    }
-
     // Best Seller filter
     if (bestSellerFilter === "best_seller") {
       list = list.filter((p) => Boolean(p.isBestSeller));
@@ -162,15 +169,19 @@ function ProductsContent() {
 
     // Sorting
     list.sort((a, b) => {
+      const getTimestamp = (item) => {
+        if (!item.createdAt) return 0;
+        if (typeof item.createdAt.toMillis === "function") return item.createdAt.toMillis();
+        if (typeof item.createdAt.toDate === "function") return item.createdAt.toDate().getTime();
+        const d = new Date(item.createdAt);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      };
+
       if (sortBy === "newest") {
-        const timeA = a.createdAt?.toMillis?.() || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const timeB = b.createdAt?.toMillis?.() || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return timeB - timeA;
+        return getTimestamp(b) - getTimestamp(a);
       }
       if (sortBy === "oldest") {
-        const timeA = a.createdAt?.toMillis?.() || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const timeB = b.createdAt?.toMillis?.() || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return timeA - timeB;
+        return getTimestamp(a) - getTimestamp(b);
       }
       if (sortBy === "price_asc") {
         return (a.price || 0) - (b.price || 0);
@@ -204,7 +215,7 @@ function ProductsContent() {
   // Pagination calculations
   const totalFiltered = filteredProducts.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
-  const safePage = Math.min(page, totalPages);
+  const safePage = Math.max(1, Math.min(page, totalPages));
   const startIndex = (safePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalFiltered);
   const paginatedProducts = filteredProducts.slice(startIndex, endIndex);
@@ -227,7 +238,36 @@ function ProductsContent() {
     setPage(1);
   };
 
-  /* ---------------- DELETE ---------------- */
+  /* ---------------- RESTORE PRODUCT ---------------- */
+  const restoreProduct = async (productId) => {
+    if (isRestoring) return;
+    try {
+      setIsRestoring(true);
+      const token = user ? await user.getIdToken() : "";
+      const res = await fetch(`/api/products/${productId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isArchived: false, status: "active" }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to restore product");
+      }
+
+      await fetchAllProducts();
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Error restoring product");
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
+  /* ---------------- DELETE PRODUCT ---------------- */
   const deleteProduct = async () => {
     if (!productToDelete || isDeleting) return;
 
@@ -299,7 +339,7 @@ function ProductsContent() {
       </div>
 
       {/* STATS CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
         <div className="bg-white p-5 rounded-2xl shadow-sm dark:bg-gray-800 border border-gray-100 dark:border-gray-700">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Total Products</p>
           <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.total}</p>
@@ -315,6 +355,18 @@ function ProductsContent() {
         <div className="bg-white p-5 rounded-2xl shadow-sm dark:bg-gray-800 border border-gray-100 dark:border-gray-700">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Out of Stock</p>
           <p className="text-2xl font-bold text-rose-600 dark:text-rose-400">{stats.outOfStock}</p>
+        </div>
+        <div
+          onClick={() => setStatusFilter((curr) => (curr === "archived" ? "all" : "archived"))}
+          className={`p-5 rounded-2xl shadow-sm border transition-all cursor-pointer ${
+            statusFilter === "archived"
+              ? "bg-purple-50 border-purple-300 dark:bg-purple-950/40 dark:border-purple-600"
+              : "bg-white border-gray-100 dark:bg-gray-800 dark:border-gray-700 hover:border-purple-200 dark:hover:border-purple-800"
+          }`}
+          title="Click to view archived products"
+        >
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Archived</p>
+          <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">{stats.archived}</p>
         </div>
       </div>
 
@@ -388,7 +440,7 @@ function ProductsContent() {
             </select>
           </div>
 
-          {/* Product Status (Active / Draft) */}
+          {/* Product Status (Active Catalog / Active Only / Draft Only / Archived) */}
           <div className="flex flex-col gap-1">
             <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Status</label>
             <select
@@ -396,9 +448,10 @@ function ProductsContent() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
             >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
+              <option value="all">Active Catalog ({stats.total})</option>
+              <option value="active">Active Only ({stats.active})</option>
+              <option value="draft">Draft Only</option>
+              <option value="archived">Archived ({stats.archived})</option>
             </select>
           </div>
 
@@ -580,12 +633,14 @@ function ProductsContent() {
                     <td className="p-4">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                          product.status === "active"
+                          product.isArchived
+                            ? "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
+                            : product.status === "active"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
                             : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
                         }`}
                       >
-                        {product.status || "active"}
+                        {product.isArchived ? "archived" : (product.status || "active")}
                       </span>
                     </td>
 
@@ -600,12 +655,22 @@ function ProductsContent() {
                     </td>
 
                     <td className="p-4 text-right pr-6 space-x-2">
-                      <button
-                        onClick={() => router.push(`/products/edit/${product.id}`)}
-                        className="text-xs font-semibold px-2.5 py-1 text-blue-600 hover:bg-blue-50 rounded-md transition-colors dark:hover:bg-blue-900/30 dark:text-blue-400"
-                      >
-                        Edit
-                      </button>
+                      {product.isArchived ? (
+                        <button
+                          onClick={() => restoreProduct(product.id)}
+                          disabled={isRestoring}
+                          className="text-xs font-semibold px-2.5 py-1 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors dark:hover:bg-emerald-900/30 dark:text-emerald-400 disabled:opacity-50"
+                        >
+                          Restore
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => router.push(`/products/edit/${product.id}`)}
+                          className="text-xs font-semibold px-2.5 py-1 text-blue-600 hover:bg-blue-50 rounded-md transition-colors dark:hover:bg-blue-900/30 dark:text-blue-400"
+                        >
+                          Edit
+                        </button>
+                      )}
 
                       <button
                         onClick={() => setProductToDelete(product.id)}
@@ -633,8 +698,12 @@ function ProductsContent() {
                 <strong className="text-gray-900 dark:text-white font-semibold">{endIndex}</strong> of{" "}
                 <strong className="text-gray-900 dark:text-white font-semibold">{totalFiltered}</strong>{" "}
                 {totalFiltered === 1 ? "product" : "products"}
-                {hasActiveFilters && totalFiltered !== products.length && (
-                  <span className="text-gray-400 ml-1">({products.length} total in catalog)</span>
+                {statusFilter === "archived" ? (
+                  <span className="text-purple-600 dark:text-purple-400 font-semibold ml-1.5">(Archived)</span>
+                ) : (
+                  hasActiveFilters && totalFiltered !== stats.total && (
+                    <span className="text-gray-400 ml-1">({stats.total} total active in catalog)</span>
+                  )
                 )}
               </span>
             )}
@@ -651,6 +720,7 @@ function ProductsContent() {
                 className="bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 outline-none"
               >
                 <option value={10}>10</option>
+                <option value={15}>15</option>
                 <option value={20}>20</option>
                 <option value={50}>50</option>
               </select>
@@ -659,7 +729,7 @@ function ProductsContent() {
             {/* Pagination Buttons */}
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => setPage(Math.max(1, safePage - 1))}
                 disabled={loading || safePage === 1}
                 className="px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Previous Page"
@@ -694,7 +764,7 @@ function ProductsContent() {
               </span>
 
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => setPage(Math.min(totalPages, safePage + 1))}
                 disabled={loading || safePage >= totalPages}
                 className="px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="Next Page"
