@@ -18,10 +18,38 @@ import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
 
+function getOrderTimestamp(order) {
+  if (!order) return 0;
+  const ca = order.createdAt;
+  if (!ca) return 0;
+  if (typeof ca.toMillis === "function") return ca.toMillis();
+  if (typeof ca.toDate === "function") return ca.toDate().getTime();
+  if (typeof ca.seconds === "number") {
+    return ca.seconds * 1000 + (ca.nanoseconds ? Math.floor(ca.nanoseconds / 1000000) : 0);
+  }
+  const d = new Date(ca);
+  const t = d.getTime();
+  return isNaN(t) ? 0 : t;
+}
+
 function formatOrderDate(createdAt) {
   if (!createdAt) return "N/A";
   if (typeof createdAt.toDate === "function") {
     return createdAt.toDate().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  if (typeof createdAt.toMillis === "function") {
+    return new Date(createdAt.toMillis()).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  if (typeof createdAt.seconds === "number") {
+    return new Date(createdAt.seconds * 1000).toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -212,6 +240,9 @@ function OrdersContent() {
         );
       });
     }
+
+    // Authoritative newest-to-oldest sorting across all filters & searches
+    list.sort((a, b) => getOrderTimestamp(b) - getOrderTimestamp(a));
 
     return list;
   }, [

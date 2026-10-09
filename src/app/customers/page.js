@@ -9,9 +9,73 @@ import Image from "next/image";
 
 import RoleGuard from "../../components/RoleGuard";
 
+// Staff emails and UIDs that should never be used as customer grouping anchors
+const KNOWN_STAFF_EMAILS = new Set([
+    "alaahhesham01@gmail.com",
+    "abdlrhmaan.17@gmail.com",
+    "abdelrhmaan.17@gmail.com",
+    "alaa@gmail.com",
+    "aboda@gmail.com",
+    "rafa@gmail.com",
+]);
+
+const KNOWN_STAFF_UIDS = new Set([
+    "1F68LdzHkvNuroUr2uQ88i5HXSy2",
+    "4sTos5UwI4VZEN5jY140vL4MO9B3",
+    "C79seoW6pvRvFAjfIlNHJkwJhFp2",
+    "CeopRzryydY9WxoC6cYYSNLpxlp1",
+    "ftLBNv4o2FaITwuMJYg8zw8d6cE2",
+    "6kANpgtOC9ZLQEZRaxH1uyBWvst1",
+]);
+
+function normalizePhone(raw) {
+    if (!raw) return "";
+    let digits = String(raw).replace(/\D/g, "");
+    if (digits.startsWith("20") && digits.length >= 12) {
+        digits = digits.slice(2);
+    }
+    if (digits.length === 10 && digits.startsWith("1")) {
+        digits = "0" + digits;
+    }
+    return digits.length >= 8 ? digits : "";
+}
+
+function normalizeEmail(raw) {
+    if (!raw) return "";
+    let cleaned = String(raw).toLowerCase().trim().replace(/\.+$/, "");
+    if (
+        cleaned === "guest@unknown.com" ||
+        cleaned === "guest@unkown.com" ||
+        cleaned.endsWith("@manual-client.com") ||
+        KNOWN_STAFF_EMAILS.has(cleaned)
+    ) {
+        return "";
+    }
+    if (cleaned.includes("@") && cleaned.includes(".")) {
+        return cleaned;
+    }
+    return "";
+}
+
+function getOrderTimestamp(order) {
+    if (!order) return 0;
+    const ca = order.createdAt;
+    if (!ca) return 0;
+    if (typeof ca.toMillis === "function") return ca.toMillis();
+    if (typeof ca.toDate === "function") return ca.toDate().getTime();
+    if (typeof ca.seconds === "number") {
+        return ca.seconds * 1000 + (ca.nanoseconds ? Math.floor(ca.nanoseconds / 1000000) : 0);
+    }
+    const d = new Date(ca);
+    const t = d.getTime();
+    return isNaN(t) ? 0 : t;
+}
+
 function parseOrderDate(createdAt) {
     if (!createdAt) return null;
     if (typeof createdAt.toDate === "function") return createdAt.toDate();
+    if (typeof createdAt.toMillis === "function") return new Date(createdAt.toMillis());
+    if (typeof createdAt.seconds === "number") return new Date(createdAt.seconds * 1000);
     const d = new Date(createdAt);
     return isNaN(d.getTime()) ? null : d;
 }
@@ -66,44 +130,82 @@ function CustomersContent() {
         const customerMap = {};
 
         orders.forEach((order) => {
-            // Find the email in customer object or fallback
-            const email = order.customer?.email?.toLowerCase() || "guest@unknown.com";
-            if (!customerMap[email]) {
-                customerMap[email] = {
-                    email: email,
-                    name: `${order.delivery?.firstName || ""} ${order.delivery?.lastName || ""}`.trim(),
-                    phone: order.delivery?.phone || "",
+            const rawCustomerEmail = order.customer?.email || "";
+            const rawContactEmail = order.contact?.email || "";
+            const rawDeliveryEmail = order.delivery?.email || "";
+
+            const rawPhone = order.delivery?.phone || order.contact?.phone || order.customer?.phone || "";
+            const normalizedPhone = normalizePhone(rawPhone);
+
+            const validCustomerEmail = normalizeEmail(rawCustomerEmail);
+            const validContactEmail = normalizeEmail(rawContactEmail);
+            const validDeliveryEmail = normalizeEmail(rawDeliveryEmail);
+            const validEmail = validCustomerEmail || validContactEmail || validDeliveryEmail;
+
+            // Identity Hierarchy:
+            // 1. Phone number is the authoritative cross-channel anchor (links storefront & manual orders)
+            // 2. Otherwise valid personal email (non-placeholder, non-staff)
+            // 3. Otherwise verified customer UID (non-staff)
+            // 4. Otherwise keep order isolated (never merge unrelated customers under a placeholder!)
+            let groupKey = "";
+            if (normalizedPhone) {
+                groupKey = `phone:${normalizedPhone}`;
+            } else if (validEmail) {
+                groupKey = `email:${validEmail}`;
+            } else if (order.userId && !KNOWN_STAFF_UIDS.has(order.userId)) {
+                groupKey = `user:${order.userId}`;
+            } else {
+                groupKey = `order:${order.id}`;
+            }
+
+            const orderName = `${order.delivery?.firstName || order.customer?.name || ""} ${order.delivery?.lastName || ""}`.trim();
+            const orderDate = parseOrderDate(order.createdAt);
+            const orderTimestamp = getOrderTimestamp(order);
+
+            if (!customerMap[groupKey]) {
+                customerMap[groupKey] = {
+                    id: groupKey,
+                    key: groupKey,
+                    name: orderName,
+                    email: validEmail || "", // Never invent or assign placeholders like guest@unknown.com
+                    phone: rawPhone || normalizedPhone,
                     totalSpent: 0,
                     purchaseHistory: [],
-                    lastOrderDate: parseOrderDate(order.createdAt),
+                    lastOrderDate: orderDate,
+                    lastOrderTimestamp: orderTimestamp,
                 };
             } else {
-                // If we found an older order, let's update name and phone if current mapped is empty
-                if (!customerMap[email].name) {
-                    customerMap[email].name = `${order.delivery?.firstName || ""} ${order.delivery?.lastName || ""}`.trim();
+                const cust = customerMap[groupKey];
+                if (!cust.name && orderName) {
+                    cust.name = orderName;
                 }
-                if (!customerMap[email].phone) {
-                    customerMap[email].phone = order.delivery?.phone || "";
+                if (!cust.email && validEmail) {
+                    cust.email = validEmail;
                 }
-
-                // Update last order date if this order is strictly newer
-                const currentOrderDate = parseOrderDate(order.createdAt);
-                if (currentOrderDate && customerMap[email].lastOrderDate) {
-                    if (currentOrderDate > customerMap[email].lastOrderDate) {
-                        customerMap[email].lastOrderDate = currentOrderDate;
+                if (!cust.phone && (rawPhone || normalizedPhone)) {
+                    cust.phone = rawPhone || normalizedPhone;
+                }
+                if (orderTimestamp > (cust.lastOrderTimestamp || 0)) {
+                    cust.lastOrderDate = orderDate;
+                    cust.lastOrderTimestamp = orderTimestamp;
+                    if (orderName) {
+                        cust.name = orderName;
                     }
-                } else if (currentOrderDate && !customerMap[email].lastOrderDate) {
-                    customerMap[email].lastOrderDate = currentOrderDate;
                 }
             }
 
             // Add spending (only if order isn't cancelled)
             if (order.status !== "cancelled") {
-                customerMap[email].totalSpent += order.totals?.total || 0;
+                customerMap[groupKey].totalSpent += Number(order.totals?.total || 0);
             }
 
             // Push history
-            customerMap[email].purchaseHistory.push(order);
+            customerMap[groupKey].purchaseHistory.push(order);
+        });
+
+        // Ensure purchase history is strictly sorted newest -> oldest for each customer
+        Object.values(customerMap).forEach((customer) => {
+            customer.purchaseHistory.sort((a, b) => getOrderTimestamp(b) - getOrderTimestamp(a));
         });
 
         return Object.values(customerMap);
@@ -115,9 +217,9 @@ function CustomersContent() {
         if (searchTerm.trim() !== "") {
             const term = searchTerm.toLowerCase();
             list = list.filter((c) =>
-                c.name.toLowerCase().includes(term) ||
-                c.email.includes(term) ||
-                c.phone.includes(term)
+                (c.name && c.name.toLowerCase().includes(term)) ||
+                (c.email && c.email.toLowerCase().includes(term)) ||
+                (c.phone && c.phone.includes(term))
             );
         }
 
@@ -134,10 +236,12 @@ function CustomersContent() {
                 bVal = b.purchaseHistory.length;
             }
 
-            if (typeof aVal === "string") {
+            if (typeof aVal === "string" || typeof bVal === "string") {
+                const sA = String(aVal || "");
+                const sB = String(bVal || "");
                 return sortDirection === "asc"
-                    ? aVal.localeCompare(bVal)
-                    : bVal.localeCompare(aVal);
+                    ? sA.localeCompare(sB)
+                    : sB.localeCompare(sA);
             } else {
                 return sortDirection === "asc" ? aVal - bVal : bVal - aVal;
             }
@@ -230,7 +334,7 @@ function CustomersContent() {
                             ) : (
                                 filteredAndSortedCustomers.map((customer) => (
                                     <tr
-                                        key={customer.email}
+                                        key={customer.id || customer.key || customer.phone || customer.email}
                                         onClick={() => setSelectedCustomer(customer)}
                                         className="group hover:bg-gray-50/80 cursor-pointer transition-colors dark:hover:bg-gray-800"
                                     >
@@ -248,7 +352,7 @@ function CustomersContent() {
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <span className="text-xs text-gray-500 dark:text-gray-400">{customer.email}</span>
+                                                    <span className="text-xs text-gray-500 dark:text-gray-400">{customer.email || "No email"}</span>
                                                     {customer.phone && <span className="text-xs text-gray-400 dark:text-gray-500">{customer.phone}</span>}
                                                 </div>
                                             </div>
@@ -284,12 +388,14 @@ function CustomersContent() {
 }
 
 function CustomerProfileModal({ customer, onClose }) {
-    // Sort purchase history desc by date
-    const sortedHistory = [...customer.purchaseHistory].sort((a, b) => {
-        const d1 = parseOrderDate(a.createdAt)?.getTime() || 0;
-        const d2 = parseOrderDate(b.createdAt)?.getTime() || 0;
-        return d2 - d1;
-    });
+    // Sort purchase history desc by authoritative creation timestamp (newest first)
+    const sortedHistory = useMemo(() => {
+        return [...(customer?.purchaseHistory || [])].sort((a, b) => {
+            const d1 = getOrderTimestamp(a);
+            const d2 = getOrderTimestamp(b);
+            return d2 - d1;
+        });
+    }, [customer]);
 
     return (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
@@ -313,9 +419,9 @@ function CustomerProfileModal({ customer, onClose }) {
                             <div className="w-24 h-24 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-4xl mb-4 shadow-inner dark:bg-indigo-900/40 dark:text-indigo-400">
                                 {customer.name ? customer.name.charAt(0).toUpperCase() : "?"}
                             </div>
-                            <h3 className="text-xl font-bold text-gray-900 text-center dark:text-white">{customer.name}</h3>
-                            <p className="text-sm text-gray-500 mb-1 text-center dark:text-gray-400">{customer.email}</p>
-                            <p className="text-sm text-gray-500 text-center dark:text-gray-400">{customer.phone}</p>
+                            <h3 className="text-xl font-bold text-gray-900 text-center dark:text-white">{customer.name || "Customer"}</h3>
+                            <p className="text-sm text-gray-500 mb-1 text-center dark:text-gray-400">{customer.email || "No email provided"}</p>
+                            <p className="text-sm text-gray-500 text-center dark:text-gray-400">{customer.phone || "No phone provided"}</p>
 
                             {customer.totalSpent > 10000 && (
                                 <div className="mt-4 px-4 py-1.5 bg-amber-100 text-amber-800 rounded-full text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 dark:bg-amber-900/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
@@ -357,7 +463,7 @@ function CustomerProfileModal({ customer, onClose }) {
                                             <tr key={order.id} className="hover:bg-gray-50/50 transition-colors dark:hover:bg-gray-800/40">
                                                 <td className="p-3">
                                                     <span className="text-sm font-medium text-gray-900 dark:text-white">#{order.id.slice(0, 8).toUpperCase()}</span>
-                                                    <div className="text-[10px] text-gray-400 mt-0.5">{order.items.length} items</div>
+                                                    <div className="text-[10px] text-gray-400 mt-0.5">{order.items?.length || 0} items</div>
                                                 </td>
                                                 <td className="p-3 text-sm text-gray-500 dark:text-gray-400">
                                                     {parseOrderDate(order.createdAt)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || 'N/A'}
