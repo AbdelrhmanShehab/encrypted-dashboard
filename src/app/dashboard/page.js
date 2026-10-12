@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, memo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, query, orderBy, limit, getCountFromServer } from "firebase/firestore";
+import { collection, query, where, orderBy, limit, getCountFromServer } from "firebase/firestore";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
@@ -43,7 +43,7 @@ function DashboardContent() {
     const fetchCounts = async () => {
       try {
         const [prodSnap, ordSnap] = await Promise.all([
-          getCountFromServer(collection(db, "products")),
+          getCountFromServer(query(collection(db, "products"), where("status", "==", "active"))),
           getCountFromServer(collection(db, "orders")),
         ]);
         setTotalProducts(prodSnap.data().count);
@@ -58,6 +58,7 @@ function DashboardContent() {
   /* ---------------- FIRESTORE QUERIES (limited) ---------------- */
   const recentProductsQuery = query(
     collection(db, "products"),
+    where("status", "==", "active"),
     orderBy("createdAt", "desc"),
     limit(5)
   );
