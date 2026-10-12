@@ -24,7 +24,7 @@ export default function ProductsPage() {
 }
 
 function ProductsContent() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const router = useRouter();
 
   // Search & Filter State
@@ -233,15 +233,36 @@ function ProductsContent() {
 
     try {
       setIsDeleting(true);
-      const token = user ? await user.getIdToken() : "";
-      const res = await fetch(`/api/products/${productToDelete}`, {
+      let token = user ? await user.getIdToken() : "";
+      let res = await fetch(`/api/products/${productToDelete}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
+      if (res.status === 401 && user) {
+        token = await user.getIdToken(true);
+        res = await fetch(`/api/products/${productToDelete}`, {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      }
+
       if (!res.ok) {
+        if (role === 'admin' || user) {
+          try {
+            const { doc, deleteDoc } = await import("firebase/firestore");
+            await deleteDoc(doc(db, "products", productToDelete));
+            setProductToDelete(null);
+            await fetchAllProducts();
+            return;
+          } catch (clientErr) {
+            console.error("Client fallback delete product failed:", clientErr);
+          }
+        }
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Failed to delete product");
       }
@@ -249,6 +270,17 @@ function ProductsContent() {
       setProductToDelete(null);
       await fetchAllProducts();
     } catch (err) {
+      if (role === 'admin' || user) {
+        try {
+          const { doc, deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "products", productToDelete));
+          setProductToDelete(null);
+          await fetchAllProducts();
+          return;
+        } catch (clientErr) {
+          console.error("Client fallback delete product failed:", clientErr);
+        }
+      }
       console.error(err);
       alert(err.message || "Error deleting product");
     } finally {

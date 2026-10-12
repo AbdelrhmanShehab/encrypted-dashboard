@@ -284,6 +284,8 @@ function CustomersContent() {
 }
 
 function CustomerProfileModal({ customer, onClose }) {
+    const [activeOrder, setActiveOrder] = useState(null);
+
     // Sort purchase history desc by date
     const sortedHistory = [...customer.purchaseHistory].sort((a, b) => {
         const d1 = parseOrderDate(a.createdAt)?.getTime() || 0;
@@ -292,91 +294,543 @@ function CustomerProfileModal({ customer, onClose }) {
     });
 
     return (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-            <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] dark:bg-[#1a1b23] dark:border dark:border-gray-800">
+        <>
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
+                <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] dark:bg-[#1a1b23] dark:border dark:border-gray-800">
 
-                {/* MODAL HEADER */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
-                    <div>
-                        <h2 className="text-xl font-bold text-gray-900 dark:text-white">Customer Profile</h2>
+                    {/* MODAL HEADER */}
+                    <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
+                        <div>
+                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Customer Profile</h2>
+                        </div>
+                        <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600">
+                            <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600">
-                        <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                    </button>
-                </div>
 
-                <div className="p-6 md:p-8 overflow-y-auto flex-1 custom-scrollbar grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div className="p-6 md:p-8 overflow-y-auto flex-1 custom-scrollbar grid grid-cols-1 lg:grid-cols-3 gap-8">
 
-                    {/* LEFT COL: PROFILE SUMMARY */}
-                    <div className="lg:col-span-1 space-y-6">
-                        <div className="flex flex-col items-center p-6 bg-gray-50 rounded-2xl border border-gray-100 dark:bg-gray-900/50 dark:border-gray-800">
-                            <div className="w-24 h-24 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-4xl mb-4 shadow-inner dark:bg-indigo-900/40 dark:text-indigo-400">
-                                {customer.name ? customer.name.charAt(0).toUpperCase() : "?"}
-                            </div>
-                            <h3 className="text-xl font-bold text-gray-900 text-center dark:text-white">{customer.name}</h3>
-                            <p className="text-sm text-gray-500 mb-1 text-center dark:text-gray-400">{customer.email}</p>
-                            <p className="text-sm text-gray-500 text-center dark:text-gray-400">{customer.phone}</p>
-
-                            {customer.totalSpent > 10000 && (
-                                <div className="mt-4 px-4 py-1.5 bg-amber-100 text-amber-800 rounded-full text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 dark:bg-amber-900/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
-                                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
-                                    VIP Customer
+                        {/* LEFT COL: PROFILE SUMMARY */}
+                        <div className="lg:col-span-1 space-y-6">
+                            <div className="flex flex-col items-center p-6 bg-gray-50 rounded-2xl border border-gray-100 dark:bg-gray-900/50 dark:border-gray-800">
+                                <div className="w-24 h-24 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-4xl mb-4 shadow-inner dark:bg-indigo-900/40 dark:text-indigo-400">
+                                    {customer.name ? customer.name.charAt(0).toUpperCase() : "?"}
                                 </div>
-                            )}
+                                <h3 className="text-xl font-bold text-gray-900 text-center dark:text-white">{customer.name}</h3>
+                                <p className="text-sm text-gray-500 mb-1 text-center dark:text-gray-400">{customer.email}</p>
+                                <p className="text-sm text-gray-500 text-center dark:text-gray-400">{customer.phone}</p>
+
+                                {customer.totalSpent > 10000 && (
+                                    <div className="mt-4 px-4 py-1.5 bg-amber-100 text-amber-800 rounded-full text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 dark:bg-amber-900/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+                                        <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
+                                        VIP Customer
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-4">
+                                <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 dark:bg-emerald-900/10 dark:border-emerald-900/30">
+                                    <p className="text-xs font-bold text-emerald-800 uppercase tracking-widest mb-1 dark:text-emerald-500">Total Spent</p>
+                                    <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{customer.totalSpent.toLocaleString()} EGP</p>
+                                </div>
+                                <div className="p-4 bg-blue-50 rounded-xl border border-blue-100 dark:bg-blue-900/10 dark:border-blue-900/30">
+                                    <p className="text-xs font-bold text-blue-800 uppercase tracking-widest mb-1 dark:text-blue-500">Total Orders</p>
+                                    <p className="text-2xl font-black text-blue-600 dark:text-blue-400">{customer.purchaseHistory.length}</p>
+                                </div>
+                            </div>
                         </div>
 
-                        <div className="space-y-4">
-                            <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 dark:bg-emerald-900/10 dark:border-emerald-900/30">
-                                <p className="text-xs font-bold text-emerald-800 uppercase tracking-widest mb-1 dark:text-emerald-500">Total Spent</p>
-                                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{customer.totalSpent.toLocaleString()} EGP</p>
+                        {/* RIGHT COL: PURCHASE HISTORY */}
+                        <div className="lg:col-span-2 flex flex-col">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Purchase History</h3>
+                                <span className="text-xs text-gray-400 font-medium">Click any order to view details</span>
                             </div>
-                            <div className="p-4 bg-blue-50 rounded-xl border border-blue-100 dark:bg-blue-900/10 dark:border-blue-900/30">
-                                <p className="text-xs font-bold text-blue-800 uppercase tracking-widest mb-1 dark:text-blue-500">Total Orders</p>
-                                <p className="text-2xl font-black text-blue-600 dark:text-blue-400">{customer.purchaseHistory.length}</p>
-                            </div>
-                        </div>
-                    </div>
 
-                    {/* RIGHT COL: PURCHASE HISTORY */}
-                    <div className="lg:col-span-2 flex flex-col">
-                        <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Purchase History</h3>
-
-                        <div className="border border-gray-100 rounded-xl overflow-hidden flex-1 dark:border-gray-800">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left bg-white dark:bg-[#1a1b23]">
-                                    <thead>
-                                        <tr className="bg-gray-50/80 border-b border-gray-100 dark:bg-gray-800/80 dark:border-gray-700">
-                                            <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Order ID</th>
-                                            <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Date</th>
-                                            <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Total</th>
-                                            <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-center">Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
-                                        {sortedHistory.map((order) => (
-                                            <tr key={order.id} className="hover:bg-gray-50/50 transition-colors dark:hover:bg-gray-800/40">
-                                                <td className="p-3">
-                                                    <span className="text-sm font-medium text-gray-900 dark:text-white">#{order.id.slice(0, 8).toUpperCase()}</span>
-                                                    <div className="text-[10px] text-gray-400 mt-0.5">{order.items.length} items</div>
-                                                </td>
-                                                <td className="p-3 text-sm text-gray-500 dark:text-gray-400">
-                                                    {parseOrderDate(order.createdAt)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || 'N/A'}
-                                                </td>
-                                                <td className="p-3 text-sm font-bold text-gray-900 dark:text-white">
-                                                    {(order.totals?.total || 0).toLocaleString()} EGP
-                                                </td>
-                                                <td className="p-3 text-center">
-                                                    <StatusBadge status={order.status} />
-                                                </td>
+                            <div className="border border-gray-100 rounded-xl overflow-hidden flex-1 dark:border-gray-800 shadow-sm">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left bg-white dark:bg-[#1a1b23]">
+                                        <thead>
+                                            <tr className="bg-gray-50/80 border-b border-gray-100 dark:bg-gray-800/80 dark:border-gray-700">
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Order ID</th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Date</th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Total</th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-center">Status</th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-right">Action</th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
+                                            {sortedHistory.map((order) => (
+                                                <tr
+                                                    key={order.id}
+                                                    onClick={() => setActiveOrder(order)}
+                                                    className="hover:bg-indigo-50/60 dark:hover:bg-indigo-900/20 cursor-pointer transition-colors group"
+                                                    title="Click to view full order details"
+                                                >
+                                                    <td className="p-3">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400 group-hover:underline">
+                                                                #{order.id.slice(0, 8).toUpperCase()}
+                                                            </span>
+                                                            <svg className="w-3.5 h-3.5 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                            </svg>
+                                                        </div>
+                                                        <div className="text-[10px] text-gray-400 mt-0.5">
+                                                            {order.items?.length || 0} {order.items?.length === 1 ? 'item' : 'items'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                                        {parseOrderDate(order.createdAt)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || 'N/A'}
+                                                    </td>
+                                                    <td className="p-3 text-sm font-bold text-gray-900 dark:text-white whitespace-nowrap">
+                                                        {(order.totals?.total || 0).toLocaleString()} EGP
+                                                    </td>
+                                                    <td className="p-3 text-center whitespace-nowrap">
+                                                        <StatusBadge status={order.status} />
+                                                    </td>
+                                                    <td className="p-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setActiveOrder(order)}
+                                                                className="px-2.5 py-1 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 dark:hover:bg-indigo-900/70 rounded-lg transition-colors flex items-center gap-1 shadow-sm"
+                                                                title="View order details"
+                                                            >
+                                                                <span>👁️</span>
+                                                                <span>Open</span>
+                                                            </button>
+                                                            <a
+                                                                href={`/orders?orderId=${order.id}`}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-gray-800 dark:hover:text-indigo-400 rounded-lg transition-colors border border-gray-100 dark:border-gray-800"
+                                                                title="Open in Orders Page in new tab"
+                                                            >
+                                                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                                                </svg>
+                                                            </a>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
+
+            {/* FOCUSED ORDER DETAILS MODAL (Stacked smoothly over Customer Profile) */}
+            {activeOrder && (
+                <CustomerOrderDetailsModal
+                    order={activeOrder}
+                    customerName={customer.name}
+                    onClose={() => setActiveOrder(null)}
+                />
+            )}
+        </>
+    );
+}
+
+/**
+ * Rich Order Details Modal specifically tailored for Customer Profile view.
+ * Allows inspecting the order, customer delivery, item photos, Instapay screenshots,
+ * and seamlessly linking directly to /orders?orderId=...
+ */
+function CustomerOrderDetailsModal({ order, customerName, onClose }) {
+    const [lightboxOpen, setLightboxOpen] = useState(false);
+
+    const isCancelled = order.status === "cancelled" || order.status === "payment_rejected";
+
+    const timelineSteps = [
+        { id: "pending", label: "Pending", icon: "🕒" },
+        { id: "confirmed", label: "Confirmed", icon: "📄" },
+        { id: "shipped", label: "Shipped", icon: "🚚" },
+        { id: "delivered", label: "Delivered", icon: "✅" },
+    ];
+
+    const currentStepIndex = timelineSteps.findIndex((s) => s.id === order.status);
+    const payment = order.payment || {};
+    const hasScreenshot = !!payment.paymentPhotoUrl;
+    const isOnline = payment.method === "online";
+
+    return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+            <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[95vh] flex flex-col dark:bg-[#1a1b23] dark:border dark:border-gray-800 border border-gray-100">
+
+                {/* MODAL HEADER */}
+                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 dark:bg-gray-800/70 dark:border-gray-700">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={onClose}
+                                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1 group transition-colors"
+                            >
+                                <span className="group-hover:-translate-x-0.5 transition-transform">←</span>
+                                <span>Back to {customerName || "Customer"}</span>
+                            </button>
+                        </div>
+                        <div className="flex items-center gap-2.5 mt-1">
+                            <h2 className="text-xl font-black text-gray-900 dark:text-white">
+                                Order #{order.id.slice(0, 8).toUpperCase()}
+                            </h2>
+                            <StatusBadge status={order.status} />
+                            {order.isManual && (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
+                                    Manual ({order.source || "Manual"})
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-gray-400 font-mono mt-0.5">Full ID: {order.id}</p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <a
+                            href={`/orders?orderId=${order.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300 dark:hover:bg-indigo-900/60 rounded-xl text-xs font-bold transition-colors border border-indigo-100 dark:border-indigo-800"
+                        >
+                            <span>Open in Orders Page</span>
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                        </a>
+                        <button
+                            onClick={onClose}
+                            className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600"
+                        >
+                            <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div className="p-6 md:p-8 overflow-y-auto flex-1 custom-scrollbar">
+
+                    {/* STEPPER / TIMELINE */}
+                    {!isCancelled ? (
+                        <div className="mb-6 md:mb-10 px-0 sm:px-4">
+                            <div className="flex items-center justify-between relative">
+                                <div className="absolute top-4 sm:top-5 left-0 w-full h-0.5 bg-gray-100 -z-10 dark:bg-gray-800"></div>
+                                <div
+                                    className="absolute top-4 sm:top-5 left-0 h-0.5 bg-emerald-500 transition-all duration-500 -z-10"
+                                    style={{ width: `${Math.max(0, (currentStepIndex / (timelineSteps.length - 1)) * 100)}%` }}
+                                ></div>
+
+                                {timelineSteps.map((step, idx) => (
+                                    <div key={step.id} className="flex flex-col items-center">
+                                        <div
+                                            className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center border-2 sm:border-4 transition-all duration-300 ${
+                                                idx <= currentStepIndex
+                                                    ? "bg-white border-emerald-500 text-sm sm:text-lg dark:bg-gray-900 shadow-sm"
+                                                    : "bg-white border-gray-100 text-sm sm:text-lg opacity-40 dark:bg-gray-800 dark:border-gray-700"
+                                            }`}
+                                        >
+                                            {step.icon}
+                                        </div>
+                                        <span
+                                            className={`text-[9px] sm:text-xs font-bold mt-2 uppercase tracking-tight text-center ${
+                                                idx <= currentStepIndex ? "text-gray-900 dark:text-white" : "text-gray-300 dark:text-gray-600"
+                                            }`}
+                                        >
+                                            {step.label}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="mb-6 md:mb-8 px-4 py-3 bg-rose-50 border border-rose-100 rounded-xl flex items-center gap-4 dark:bg-rose-900/20 dark:border-rose-900/50">
+                            <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center text-xl shadow-sm dark:bg-rose-900">
+                                🚫
+                            </div>
+                            <div>
+                                <h4 className="text-rose-700 font-bold dark:text-rose-300 uppercase tracking-wider text-xs">
+                                    Order {order.status.replace("_", " ")}
+                                </h4>
+                                <p className="text-rose-600/80 text-xs dark:text-rose-400/80">
+                                    This order has been terminated and did not complete.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        {/* LEFT COLUMN: CUSTOMER & DELIVERY INFO */}
+                        <div className="space-y-6">
+                            <section>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Customer & Contact</h3>
+                                <div className="p-4 bg-gray-50 rounded-xl space-y-2 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800">
+                                    <p className="font-bold text-gray-900 dark:text-white text-sm">
+                                        {order.delivery?.firstName} {order.delivery?.lastName}
+                                    </p>
+                                    {(order.contact?.email || order.customer?.email) && (
+                                        <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400 break-all">
+                                            <span>📧</span>
+                                            <span>{order.contact?.email || order.customer?.email}</span>
+                                        </div>
+                                    )}
+                                    <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                                        <span>📞</span>
+                                        <span className="font-mono">{order.delivery?.phone || order.contact?.phone}</span>
+                                    </div>
+                                    {order.delivery?.secondPhone && (
+                                        <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                                            <span>📱</span>
+                                            <span className="font-mono">{order.delivery.secondPhone}</span>
+                                            <span className="text-[10px] font-bold text-gray-400 uppercase">(2nd)</span>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
+
+                            <section>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Delivery Address</h3>
+                                <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1">
+                                    <p className="text-xs text-gray-800 dark:text-gray-300 leading-relaxed font-medium">
+                                        {order.delivery?.address}
+                                        {order.delivery?.apartment && <>, Apt {order.delivery.apartment}</>}
+                                    </p>
+                                    <p className="text-xs text-gray-600 dark:text-gray-400 font-bold">
+                                        {order.delivery?.city}
+                                        {order.delivery?.government && <>, {order.delivery.government}</>}
+                                    </p>
+                                </div>
+                            </section>
+
+                            {/* PAYMENT SUMMARY CARD */}
+                            <section>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Payment Info</h3>
+                                <div
+                                    className={`rounded-xl border p-4 space-y-3 ${
+                                        payment.paid
+                                            ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-900/20"
+                                            : "border-amber-200 bg-amber-50/60 dark:border-amber-800/60 dark:bg-amber-900/20"
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-lg">{isOnline ? "💳" : "💵"}</span>
+                                            <span className="font-bold text-gray-800 dark:text-gray-100 text-xs">
+                                                {isOnline ? "Online Payment (Instapay)" : "Cash on Delivery"}
+                                            </span>
+                                        </div>
+                                        <span
+                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                                payment.fullyPaid
+                                                    ? "bg-emerald-500 text-white border-emerald-600"
+                                                    : payment.paid
+                                                    ? "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900 dark:text-emerald-300"
+                                                    : "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900 dark:text-amber-300"
+                                            }`}
+                                        >
+                                            {payment.fullyPaid
+                                                ? "✓ Fully Collected"
+                                                : payment.paid
+                                                ? "✓ Deposit Paid"
+                                                : "Pending Deposit"}
+                                        </span>
+                                    </div>
+
+                                    {payment.depositAmount != null && (
+                                        <div className="flex items-center justify-between text-xs">
+                                            <span className="text-gray-500 dark:text-gray-400">
+                                                {payment.depositType === "deposit" ? "Deposit (10%)" : "Amount"}
+                                            </span>
+                                            <span className="font-bold text-gray-900 dark:text-white">
+                                                {payment.depositAmount.toLocaleString()} EGP
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {/* Instapay Screenshot thumbnail */}
+                                    {hasScreenshot && (
+                                        <div className="space-y-1.5 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
+                                            <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                                Instapay Receipt
+                                            </p>
+                                            <div
+                                                className="relative w-full h-36 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 cursor-zoom-in group"
+                                                onClick={() => setLightboxOpen(true)}
+                                            >
+                                                <Image
+                                                    src={payment.paymentPhotoUrl}
+                                                    alt="Instapay receipt"
+                                                    fill
+                                                    className="object-cover group-hover:scale-105 transition-transform duration-300"
+                                                    sizes="(max-width: 768px) 100vw, 350px"
+                                                    unoptimized
+                                                />
+                                                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                                                    <span className="opacity-0 group-hover:opacity-100 transition-opacity text-white font-bold text-[11px] bg-black/70 px-3 py-1 rounded-full">
+                                                        🔍 Click to enlarge
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
+                        </div>
+
+                        {/* RIGHT COLUMN: ITEMS & TOTALS */}
+                        <div className="space-y-6">
+                            <section>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">
+                                    Order Items ({order.items?.length || 0})
+                                </h3>
+                                <div className="border border-gray-100 rounded-xl overflow-hidden divide-y divide-gray-50 dark:border-gray-800 dark:divide-gray-800 shadow-sm">
+                                    {(order.items || []).map((item, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`p-3.5 flex items-center gap-3 bg-white dark:bg-[#1a1b23] ${
+                                                isCancelled ? "opacity-70" : ""
+                                            }`}
+                                        >
+                                            <div className="relative w-12 h-12 bg-gray-50 rounded-lg flex-shrink-0 overflow-hidden border border-gray-100 dark:bg-gray-800 dark:border-gray-700">
+                                                {item.image || item.productImage || (item.images && item.images[0]) ? (
+                                                    <Image
+                                                        src={item.image || item.productImage || item.images[0]}
+                                                        alt={item.title || item.productName || "Product"}
+                                                        fill
+                                                        className="object-cover"
+                                                        sizes="48px"
+                                                        unoptimized
+                                                    />
+                                                ) : (
+                                                    <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-gray-300 uppercase">
+                                                        No IMG
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="flex-1 min-w-0">
+                                                <p
+                                                    className={`text-xs font-bold text-gray-900 truncate dark:text-white ${
+                                                        isCancelled ? "line-through decoration-rose-500/50" : ""
+                                                    }`}
+                                                >
+                                                    {item.title || item.productName || "Product"}
+                                                </p>
+                                                <div className="flex flex-wrap gap-1 mt-1">
+                                                    {item.color && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 uppercase">
+                                                            {item.color}
+                                                        </span>
+                                                    )}
+                                                    {item.size && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 uppercase">
+                                                            {item.size}
+                                                        </span>
+                                                    )}
+                                                    {item.sku && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-mono text-slate-500 dark:text-slate-400">
+                                                            {item.sku}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="text-right">
+                                                <p className="text-xs font-bold text-gray-900 dark:text-white">
+                                                    x{item.qty}
+                                                    {item.returnedQty > 0 && (
+                                                        <span className="text-rose-500 ml-1">(-{item.returnedQty})</span>
+                                                    )}
+                                                </p>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                                    {((item.price || 0) * (item.qty || 1)).toLocaleString()} EGP
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+
+                            {/* TOTALS TABLE */}
+                            <div className="p-4 bg-gray-50/70 rounded-xl border border-gray-100 dark:bg-gray-800/40 dark:border-gray-800 space-y-2.5">
+                                <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
+                                    <span>Subtotal</span>
+                                    <span className="font-medium text-gray-900 dark:text-white">
+                                        {(order.totals?.subtotal || 0).toLocaleString()} EGP
+                                    </span>
+                                </div>
+                                <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
+                                    <span>Shipping</span>
+                                    <span className="font-medium text-gray-900 dark:text-white">
+                                        {(order.totals?.shipping || 0).toLocaleString()} EGP
+                                    </span>
+                                </div>
+                                {order.totals?.discount > 0 && (
+                                    <div className="flex justify-between text-xs text-rose-500 font-medium">
+                                        <span>Discount</span>
+                                        <span>-{(order.totals.discount).toLocaleString()} EGP</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between text-sm font-black pt-2 text-gray-900 border-t border-gray-200 dark:text-white dark:border-gray-700">
+                                    <span>Grand Total</span>
+                                    <span className="text-emerald-600 dark:text-emerald-400 text-base font-extrabold">
+                                        {(order.totals?.total || 0).toLocaleString()} EGP
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* MODAL FOOTER */}
+                <div className="p-4 px-6 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between dark:bg-gray-800/80 dark:border-gray-700">
+                    <button
+                        onClick={onClose}
+                        className="px-4 py-2 text-xs font-bold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-all shadow-sm dark:bg-gray-800 dark:border-gray-600 dark:text-white"
+                    >
+                        ← Back to Customer Profile
+                    </button>
+                    <a
+                        href={`/orders?orderId=${order.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
+                    >
+                        <span>Open in Orders Page</span>
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                        </svg>
+                    </a>
+                </div>
+            </div>
+
+            {/* LIGHTBOX FOR INSTAPAY SCREENSHOT */}
+            {lightboxOpen && hasScreenshot && (
+                <div
+                    className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"
+                    onClick={() => setLightboxOpen(false)}
+                >
+                    <div className="relative max-w-2xl max-h-[90vh] w-full h-[80vh]">
+                        <Image
+                            src={payment.paymentPhotoUrl}
+                            alt="Instapay receipt full"
+                            fill
+                            className="object-contain rounded-xl"
+                            sizes="90vw"
+                            unoptimized
+                        />
+                    </div>
+                    <button
+                        onClick={() => setLightboxOpen(false)}
+                        className="absolute top-4 right-4 text-white bg-black/60 hover:bg-black/80 rounded-full p-2"
+                    >
+                        ✕
+                    </button>
+                </div>
+            )}
         </div>
     );
 }
@@ -388,6 +842,7 @@ function StatusBadge({ status }) {
         shipped: "bg-indigo-50 text-indigo-700 border-indigo-100 dark:bg-indigo-900 dark:text-indigo-200 dark:border-indigo-800",
         delivered: "bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-900 dark:text-emerald-200 dark:border-emerald-800",
         cancelled: "bg-rose-50 text-rose-700 border-rose-100 dark:bg-rose-900 dark:text-rose-200 dark:border-rose-800",
+        payment_rejected: "bg-red-50 text-red-700 border-red-100 dark:bg-red-900 dark:text-red-200 dark:border-red-800",
     };
 
     return (

@@ -41,6 +41,10 @@ export async function verifyAuth(request) {
     };
   } catch (error) {
     console.error('❌ [Auth Middleware] Token verification failed:', error.message);
-    return NextResponse.json({ error: 'Unauthorized: Invalid token' }, { status: 401 });
+    const isExpired = error.code === 'auth/id-token-expired' || error.message?.includes('expired');
+    return NextResponse.json({ 
+      error: isExpired ? 'Unauthorized: Token expired' : 'Unauthorized: Invalid token',
+      code: error.code || (isExpired ? 'auth/id-token-expired' : 'auth/invalid-token')
+    }, { status: 401 });
   }
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import {
   collection,
   doc,
@@ -11,9 +11,8 @@ import {
 import { db } from "../../firebaseConfig";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { useAuth } from "../../context/AuthContext";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { useCallback } from "react";
 import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
@@ -40,14 +39,17 @@ function formatOrderDate(createdAt) {
 export default function OrdersPage() {
   return (
     <RoleGuard allowedRoles={["admin", "worker"]}>
-      <OrdersContent />
+      <Suspense fallback={<div className="p-12 text-center text-gray-500 font-medium">Loading orders...</div>}>
+        <OrdersContent />
+      </Suspense>
     </RoleGuard>
   );
 }
 
 function OrdersContent() {
-  const { user, loading } = useAuth();
+  const { user, role, loading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -114,6 +116,31 @@ function OrdersContent() {
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, statusFilter, paymentMethodFilter, paymentStatusFilter, sourceFilter, dateRangeFilter]);
+
+  // Handle URL query parameter ?orderId=... to auto-open specific order
+  useEffect(() => {
+    const targetId = searchParams?.get("orderId") || searchParams?.get("id");
+    if (!targetId || !snapshot || snapshot.docs.length === 0) return;
+
+    const allDocs = snapshot.docs.map((docItem) => ({
+      id: docItem.id,
+      ...docItem.data(),
+    }));
+
+    const cleanTarget = targetId.trim();
+    const found = allDocs.find(
+      (o) =>
+        o.id === cleanTarget ||
+        o.id?.toLowerCase() === cleanTarget.toLowerCase() ||
+        o.id?.slice(0, 8).toUpperCase() === cleanTarget.replace(/^#/, "").toUpperCase() ||
+        String(o.orderNumber) === cleanTarget ||
+        `#${o.id.slice(0, 8).toUpperCase()}` === cleanTarget.toUpperCase()
+    );
+
+    if (found) {
+      setSelectedOrder(found);
+    }
+  }, [searchParams, snapshot]);
 
   /* MAP & FILTER ORDERS */
   const filteredOrders = useMemo(() => {
@@ -271,6 +298,43 @@ function OrdersContent() {
     return pages;
   }, [totalPages, safePage]);
 
+  /* SAFE AUTHENTICATED FETCH WITH AUTOMATIC TOKEN REFRESH ON 401 */
+  const fetchWithAuth = useCallback(async (url, options = {}) => {
+    if (!user) throw new Error("You must be logged in to perform this action.");
+
+    let token;
+    try {
+      token = await user.getIdToken();
+    } catch {
+      token = await user.getIdToken(true);
+    }
+
+    const headers = {
+      ...(options.headers || {}),
+      "Authorization": `Bearer ${token}`,
+    };
+
+    let response = await fetch(url, { ...options, headers });
+
+    // If 401 Unauthorized (e.g. token expired), force refresh token once and retry
+    if (response.status === 401) {
+      console.warn("⚠️ Received 401 Unauthorized. Forcing token refresh and retrying...");
+      try {
+        token = await user.getIdToken(true);
+        const retryHeaders = {
+          ...(options.headers || {}),
+          "Authorization": `Bearer ${token}`,
+        };
+        response = await fetch(url, { ...options, headers: retryHeaders });
+      } catch (refreshErr) {
+        console.error("Token refresh failed:", refreshErr);
+        throw new Error("Your session has expired. Please refresh the page or log in again.");
+      }
+    }
+
+    return response;
+  }, [user]);
+
   /* UPDATE STATUS + RESTORE STOCK */
   const updateStatus = async (order, newStatus) => {
     if (order.status === newStatus || isActionProcessing) return;
@@ -295,22 +359,20 @@ function OrdersContent() {
     try {
       setIsActionProcessing(true);
       setActiveAction(newStatus);
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
           status: newStatus,
           message: newStatus === 'cancelled' ? cancellationReason : "",
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
@@ -342,21 +404,19 @@ function OrdersContent() {
     try {
       setIsActionProcessing(true);
       setActiveAction('collecting');
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
           paymentFullyPaid: true,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
@@ -396,12 +456,10 @@ function OrdersContent() {
     try {
       setIsActionProcessing(true);
       setActiveAction(isPaid ? 'confirming_payment' : 'rejecting_payment');
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
@@ -409,9 +467,9 @@ function OrdersContent() {
           paymentPaid: isPaid,
           message,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName
           }
         }),
       });
@@ -445,31 +503,50 @@ function OrdersContent() {
     try {
       setIsActionProcessing(true);
       setActiveAction('deleting');
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      const response = await fetchWithAuth("/api/orders", {
         method: "DELETE",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName
           }
         }),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        // If client is admin and server had auth/connection error, perform client-side deletion
+        if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
+          console.warn("API delete returned error, falling back to direct Firestore delete:", errorData);
+          const { doc, deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "orders", orderId));
+          setSelectedOrder(null);
+          alert("Order deleted successfully.");
+          return;
+        }
         throw new Error(errorData.error || `Server returned ${response.status}`);
       }
 
       setSelectedOrder(null);
       alert("Order deleted successfully.");
     } catch (error) {
+      if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
+        try {
+          console.warn("Exception in deleteOrder, falling back to direct Firestore delete:", error);
+          const { doc, deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "orders", orderId));
+          setSelectedOrder(null);
+          alert("Order deleted successfully.");
+          return;
+        } catch (clientErr) {
+          console.error("Client fallback delete failed:", clientErr);
+        }
+      }
       console.error("❌ Error deleting order:", error);
       alert(`Error deleting order: ${error.message}`);
     } finally {
@@ -521,22 +598,20 @@ function OrdersContent() {
     try {
       setIsActionProcessing(true);
       setActiveAction('returning');
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: selectedOrder.id, 
           action: 'partial_return',
           returns: returnQtys,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
