@@ -14,6 +14,9 @@ import format from "date-fns/format";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter } from "next/navigation";
 import RoleGuard from "../../components/RoleGuard";
+import InfoTip from "../../components/InfoTip";
+import { categoryForProduct } from "../../utils/storeOperations";
+import { useCollection } from "react-firebase-hooks/firestore";
 
 export default function ProductsPage() {
   return (
@@ -84,6 +87,7 @@ function ProductsContent() {
       const list = snap.docs.map((d) => ({
         id: d.id,
         name: d.data().name || d.id,
+        slug: d.data().slug || "",
       }));
       setCategories(list);
     } catch (err) {
@@ -96,17 +100,13 @@ function ProductsContent() {
     fetchCategories();
   }, [fetchAllProducts, fetchCategories]);
 
-  // Combined Category List (from collection + existing product category names)
-  const allCategoryNames = useMemo(() => {
-    const names = new Set();
-    categories.forEach((c) => {
-      if (c.name) names.add(c.name);
-    });
-    products.forEach((p) => {
-      if (p.category) names.add(p.category);
-    });
-    return Array.from(names).sort();
-  }, [categories, products]);
+  // Only live categories are selectable; orphaned products remain visible.
+  const [liveCategories] = useCollection(collection(db, "categories"));
+  useEffect(() => {
+    if (liveCategories) setCategories(liveCategories.docs.map(item => ({ ...item.data(), id: item.id })));
+  }, [liveCategories]);
+  const allCategoryNames = useMemo(() => categories.map(item => ({ ...item, value: item.id })).sort((a, b) => a.name.localeCompare(b.name)), [categories]);
+  useEffect(() => { if (categoryFilter !== "all" && categoryFilter !== "uncategorized" && !categories.some(item => item.id === categoryFilter)) setCategoryFilter("all"); }, [categories, categoryFilter]);
 
   // Overall Catalog Stats
   const stats = useMemo(() => {
@@ -148,7 +148,7 @@ function ProductsContent() {
 
     // Category filter
     if (categoryFilter !== "all") {
-      list = list.filter((p) => (p.category || "").toLowerCase() === categoryFilter.toLowerCase());
+      list = list.filter((p) => { const category = categoryForProduct(p, categories); return categoryFilter === "uncategorized" ? !category : category?.id === categoryFilter; });
     }
 
     // Stock filter
@@ -205,7 +205,7 @@ function ProductsContent() {
     });
 
     return list;
-  }, [products, searchTerm, categoryFilter, stockFilter, statusFilter, bestSellerFilter, sortBy]);
+  }, [products, categories, searchTerm, categoryFilter, stockFilter, statusFilter, bestSellerFilter, sortBy]);
 
   // Reset page when any filter or search changes
   useEffect(() => {
@@ -442,16 +442,17 @@ function ProductsContent() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-1">
           {/* Category Filter */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Category</label>
+            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Category</label><InfoTip label="Category filter">Choose a current category. Products from a deleted category are under Uncategorized / deleted category.</InfoTip>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
             >
               <option value="all">All Categories</option>
+              <option value="uncategorized">Uncategorized / deleted category</option>
               {allCategoryNames.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
                 </option>
               ))}
             </select>
@@ -610,7 +611,7 @@ function ProductsContent() {
 
                     <td className="p-4 text-xs font-medium text-gray-600 dark:text-gray-300">
                       <span className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded-md">
-                        {product.category || "Uncategorized"}
+                        {categoryForProduct(product, categories)?.name || "Uncategorized / deleted category"}
                       </span>
                     </td>
 

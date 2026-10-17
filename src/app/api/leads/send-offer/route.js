@@ -43,8 +43,15 @@ export async function POST(request) {
     });
     if (!permitted) return NextResponse.json({ error: 'Offer limit reached. Try again later.' }, { status: 429, headers: { 'Retry-After': '600' } });
     const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-    await sendSpecialOfferEmail({ email, productName: escape(product.data().title || 'Product'), discount: data.discount, newPrice, originalPrice });
-    await leadRef.update({ status: 'offered', lastOffer: { discount: data.discount, newPrice, originalPrice, sentAt: new Date() }, updatedAt: new Date() });
+    const offer = db.collection('offers').doc();
+    await offer.create({ name: offer.id, type: 'product', targetId: data.productId, targetName: product.data().title || 'Product', discountPercentage: data.discount, isPersonal: true, personalEmail: email, isActive: true, createdAt: new Date(), createdBy: actor.uid });
+    try {
+      await sendSpecialOfferEmail({ email, productName: escape(product.data().title || 'Product'), discount: data.discount, newPrice, originalPrice, couponCode: offer.id });
+    } catch (error) {
+      await offer.update({ isActive: false, deliveryFailed: true });
+      throw error;
+    }
+    await leadRef.update({ status: 'offered', lastOffer: { offerId: offer.id, discount: data.discount, newPrice, originalPrice, sentAt: new Date() }, updatedAt: new Date() });
     await db.collection('activity_logs').add({ action: 'Sent Special Offer', user: actor, details: `Sent ${data.discount}% offer for ${data.productId}`, timestamp: new Date() });
     return NextResponse.json({ message: 'Offer sent successfully' });
   } catch (error) {

@@ -119,7 +119,7 @@ function OffersContent() {
     // Apply Offer Logic
     const handleCreateOffer = async (e) => {
         e.preventDefault();
-        if (!name || !discountPercentage || isNaN(discountPercentage)) {
+        if (!name || !discountPercentage || !Number.isFinite(Number(discountPercentage)) || Number(discountPercentage) <= 0 || Number(discountPercentage) > 100) {
             alert("Please provide a valid name and discount percentage.");
             return;
         }
@@ -156,8 +156,8 @@ function OffersContent() {
                 offerData.targetName = targetId;
             }
 
-            const offerDocRef = await addDoc(collection(db, "offers"), offerData);
-            const newOfferId = offerDocRef.id;
+            const offerDocRef = isPersonal ? null : await addDoc(collection(db, "offers"), offerData);
+            const newOfferId = offerDocRef?.id;
 
             if (isPersonal) {
                 // PERSONALIZED OFFER: Send Email & Update Lead, but DON'T update product globally
@@ -292,6 +292,7 @@ function OffersContent() {
             {/* HEADER */}
             <div className="flex justify-between items-center mb-8">
                 <h1 className="text-2xl font-semibold">Offers & Discounts</h1>
+                {searchParams.get("email") && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">This sends a discount email. Checkout cannot accept codes yet. Help the customer place the order manually.</p>}
                 {role === "admin" && (
                     <button onClick={openModal} className="bg-black text-white px-6 py-2 rounded-lg">
                         Create Offer

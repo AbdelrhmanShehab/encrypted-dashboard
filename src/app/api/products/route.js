@@ -36,10 +36,10 @@ export async function POST(request) {
     }
 
     // 2. Validate pricing
-    if (Number(price) <= 0) {
+    if (!Number.isFinite(Number(price)) || Number(price) <= 0) {
       return NextResponse.json({ error: 'Selling price must be greater than 0' }, { status: 400 });
     }
-    if (cost !== undefined && Number(cost) < 0) {
+    if (cost !== undefined && (!Number.isFinite(Number(cost)) || Number(cost) < 0)) {
       return NextResponse.json({ error: 'Cost price cannot be negative' }, { status: 400 });
     }
 

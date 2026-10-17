@@ -15,8 +15,13 @@ import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "../../../../context/AuthContext";
 import { logActivity } from "../../../../utils/logger";
 import Image from "next/image";
+import InfoTip from "../../../../components/InfoTip";
+import RoleGuard from "../../../../components/RoleGuard";
+import { categoryForProduct } from "../../../../utils/storeOperations";
 
-export default function EditProductPage() {
+export default function EditProductPage() { return <RoleGuard allowedRoles={["admin", "worker"]}><EditProductContent /></RoleGuard>; }
+
+function EditProductContent() {
   const { id } = useParams();
   const router = useRouter();
   const { user } = useAuth();
@@ -62,9 +67,9 @@ export default function EditProductPage() {
           title: data.title || "",
           description: data.description || "",
           category: data.category || "",
-          price: data.price || "",
-          originalPrice: data.originalPrice || "",
-          cost: data.cost || "",
+          price: data.price ?? "",
+          originalPrice: data.originalPrice ?? "",
+          cost: data.cost ?? "",
           status: data.status || "active",
           isBestSeller: data.isBestSeller || false,
         });
@@ -133,10 +138,12 @@ export default function EditProductPage() {
     setError("");
 
     if (!form.title.trim()) return setError("Title required");
-    if (!form.price || Number(form.price) <= 0) return setError("Valid price required");
-    if (form.cost && Number(form.cost) < 0) return setError("Cost cannot be negative");
+    if (!form.price || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0) return setError("Valid price required");
+    if (form.cost !== "" && (!Number.isFinite(Number(form.cost)) || Number(form.cost) < 0)) return setError("Cost cannot be negative");
     if (variantsModified && !variants.length) return setError("At least one variant is required");
 
+    if (form.originalPrice !== "" && (!Number.isFinite(Number(form.originalPrice)) || Number(form.originalPrice) < Number(form.price))) return setError("Original price must be at least the sale price, or leave it blank.");
+    if (!categoryForProduct({ category: form.category }, categories)) return setError("Choose a current category. The previous category may have been deleted.");
     try {
       setSaving(true);
 
@@ -155,8 +162,8 @@ export default function EditProductPage() {
         description: form.description,
         category: form.category,
         price: Number(form.price),
-        originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
-        cost: form.cost ? Number(form.cost) : null,
+        originalPrice: form.originalPrice !== "" ? Number(form.originalPrice) : null,
+        cost: form.cost !== "" ? Number(form.cost) : 0,
         status: form.status,
         isBestSeller: form.isBestSeller,
         images: updatedImages,
@@ -238,6 +245,7 @@ export default function EditProductPage() {
                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none transition-all"
               >
                 <option value="">Select Category</option>
+                {form.category && !categoryForProduct({ category: form.category }, categories) && <option value={form.category} disabled>Previous category removed - choose a category</option>}
                 {categories.map(cat => (
                   <option key={cat.id} value={cat.slug || cat.name}>{cat.name}</option>
                 ))}
@@ -257,18 +265,18 @@ export default function EditProductPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Sale Price (EGP)</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Sale price (EGP)</label><InfoTip label="Sale price">What the customer pays for one item.</InfoTip>
               <input
-                type="number"
+                type="number" min="0"
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Original Price (EGP)</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Original price (EGP)</label><InfoTip label="Original price">The price before a discount. Customers see it crossed out. Leave it empty if there is no discount.</InfoTip>
               <input
-                type="number"
+                type="number" min="0"
                 value={form.originalPrice}
                 onChange={(e) => setForm({ ...form, originalPrice: e.target.value })}
                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
@@ -276,13 +284,13 @@ export default function EditProductPage() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product Cost / Wholesale (EGP)</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product cost (EGP)</label><InfoTip label="Product cost">What you paid for one item. Customers do not see this. We use it to work out your profit.</InfoTip>
               <input
-                type="number"
+                type="number" min="0"
                 value={form.cost}
                 onChange={(e) => setForm({ ...form, cost: e.target.value })}
                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl focus:outline-none"
-                placeholder="Purchase cost to calculate net profit"
+                placeholder="Cost per item"
               />
             </div>
             {Number(form.price) > 0 && Number(form.cost) > 0 && Number(form.price) < Number(form.cost) && (
@@ -390,7 +398,7 @@ export default function EditProductPage() {
                   />
                   <div className="flex gap-2">
                     <input
-                      type="number"
+                      type="number" min="0"
                       placeholder="Stock"
                       value={newVariant.stock}
                       onChange={e => setNewVariant({...newVariant, stock: Number(e.target.value)})}
@@ -416,7 +424,7 @@ export default function EditProductPage() {
                         <div className="flex items-center gap-2">
                           <label className="text-[10px] font-black uppercase text-gray-400">Stock</label>
                           <input
-                            type="number"
+                            type="number" min="0"
                             value={v.stock}
                             onChange={(e) => updateVariantStock(v.id, e.target.value)}
                             className="w-16 bg-gray-50 dark:bg-gray-800 border-none p-1 text-center rounded-lg text-sm font-bold"

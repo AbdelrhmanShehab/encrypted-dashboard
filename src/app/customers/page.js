@@ -9,53 +9,7 @@ import Image from "next/image";
 
 import RoleGuard from "../../components/RoleGuard";
 
-// Staff emails and UIDs that should never be used as customer grouping anchors
-const KNOWN_STAFF_EMAILS = new Set([
-    "alaahhesham01@gmail.com",
-    "abdlrhmaan.17@gmail.com",
-    "abdelrhmaan.17@gmail.com",
-    "alaa@gmail.com",
-    "aboda@gmail.com",
-    "rafa@gmail.com",
-]);
-
-const KNOWN_STAFF_UIDS = new Set([
-    "1F68LdzHkvNuroUr2uQ88i5HXSy2",
-    "4sTos5UwI4VZEN5jY140vL4MO9B3",
-    "C79seoW6pvRvFAjfIlNHJkwJhFp2",
-    "CeopRzryydY9WxoC6cYYSNLpxlp1",
-    "ftLBNv4o2FaITwuMJYg8zw8d6cE2",
-    "6kANpgtOC9ZLQEZRaxH1uyBWvst1",
-]);
-
-function normalizePhone(raw) {
-    if (!raw) return "";
-    let digits = String(raw).replace(/\D/g, "");
-    if (digits.startsWith("20") && digits.length >= 12) {
-        digits = digits.slice(2);
-    }
-    if (digits.length === 10 && digits.startsWith("1")) {
-        digits = "0" + digits;
-    }
-    return digits.length >= 8 ? digits : "";
-}
-
-function normalizeEmail(raw) {
-    if (!raw) return "";
-    let cleaned = String(raw).toLowerCase().trim().replace(/\.+$/, "");
-    if (
-        cleaned === "guest@unknown.com" ||
-        cleaned === "guest@unkown.com" ||
-        cleaned.endsWith("@manual-client.com") ||
-        KNOWN_STAFF_EMAILS.has(cleaned)
-    ) {
-        return "";
-    }
-    if (cleaned.includes("@") && cleaned.includes(".")) {
-        return cleaned;
-    }
-    return "";
-}
+import { normalizePhone, normalizeEmail, customerKeyForOrder } from "../../utils/customerIdentity";
 
 function getOrderTimestamp(order) {
     if (!order) return 0;
@@ -147,16 +101,7 @@ function CustomersContent() {
             // 2. Otherwise valid personal email (non-placeholder, non-staff)
             // 3. Otherwise verified customer UID (non-staff)
             // 4. Otherwise keep order isolated (never merge unrelated customers under a placeholder!)
-            let groupKey = "";
-            if (normalizedPhone) {
-                groupKey = `phone:${normalizedPhone}`;
-            } else if (validEmail) {
-                groupKey = `email:${validEmail}`;
-            } else if (order.userId && !KNOWN_STAFF_UIDS.has(order.userId)) {
-                groupKey = `user:${order.userId}`;
-            } else {
-                groupKey = `order:${order.id}`;
-            }
+            const groupKey = customerKeyForOrder(order);
 
             const orderName = `${order.delivery?.firstName || order.customer?.name || ""} ${order.delivery?.lastName || ""}`.trim();
             const orderDate = parseOrderDate(order.createdAt);
@@ -406,6 +351,7 @@ function CustomerProfileModal({ customer, onClose }) {
                     <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
                         <div>
                             <h2 className="text-xl font-bold text-gray-900 dark:text-white">Customer Profile</h2>
+                            <a href={`/orders?customerKey=${encodeURIComponent(customer.key)}`} className="mt-2 inline-block text-sm font-semibold text-indigo-600 underline">View all orders for this customer</a>
                         </div>
                         <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600">
                             <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -506,13 +452,13 @@ function CustomerProfileModal({ customer, onClose }) {
                                                                 <span>Open</span>
                                                             </button>
                                                             <a
-                                                                href={`/orders?orderId=${order.id}`}
+                                                                href={`/orders?orderId=${encodeURIComponent(order.id)}`}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-gray-800 dark:hover:text-indigo-400 rounded-lg transition-colors border border-gray-100 dark:border-gray-800"
-                                                                title="Open in Orders Page in new tab"
+                                                                title="View this order in Orders" aria-label="View this order in Orders"
                                                             >
-                                                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <span className="text-xs font-semibold">View order</span><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                                                 </svg>
                                                             </a>

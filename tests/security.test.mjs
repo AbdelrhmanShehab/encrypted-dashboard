@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 class NextResponse extends Response {
   static json(body, options) { return new NextResponse(JSON.stringify(body), options); }
 }
-async function harness({ role = 'admin', status = 'active', missing = false, revoked = false } = {}) {
+async function harness({ role = 'admin', status = 'active', missing = false, revoked = false, order = { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }] } } = {}) {
   const calls = { writes: 0, emails: 0, pages: [], deleted: [], authCreates: 0 };
   const states = new Map();
   const auth = {
@@ -20,10 +20,11 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
     async updateUser() {}, async revokeRefreshTokens() {},
   };
   const profile = { exists: !missing, data: () => ({ role, status }) };
-  const doc = (collection, id) => ({
+  const doc = (collection, id = 'generated-offer') => ({
     id,
     async get() {
       if (collection === 'users') return id === 'actor' ? profile : { exists: true, data: () => ({}), updateTime: 'version' };
+      if (collection === 'orders') return { id, exists: true, data: () => order };
       if (collection === 'products') return { exists: true, data: () => ({ price: 100, title: '<b>Product</b>' }) };
       if (collection === 'leads') return { exists: true, data: () => ({ email: 'buyer@example.com', productId: 'product' }) };
       return { exists: states.has(id), data: () => states.get(id) };
@@ -42,7 +43,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
     },
     batch() { return { delete(ref, precondition) { assert.equal(precondition.lastUpdateTime, 'version'); calls.deleted.push(ref.id); }, async commit() { calls.writes++; } }; },
     async runTransaction(callback) {
-      return callback({ get: ref => ref.get(), set(ref, value) { states.set(ref.id, value); calls.writes++; } });
+      return callback({ get: ref => ref.get(), update(ref, value) { calls.writes++; calls.lastUpdate = value; }, set(ref, value) { states.set(ref.id, value); calls.writes++; } });
     },
   };
   const modules = new Map();
@@ -72,7 +73,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
   ['users', 'GET', true], ['users', 'POST', true], ['users', 'PATCH', true], ['users', 'DELETE', true],
-  ['users/cleanup', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
+  ['users/cleanup', 'POST', true], ['refunds', 'PATCH', true], ['maintenance/archives', 'GET', true], ['maintenance/archive', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
   ['finance/balances', 'GET', true], ['finance/balances', 'POST', true],
   ['products', 'POST', false], ['products/[id]', 'PATCH', false], ['products/[id]', 'DELETE', false],
   ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
@@ -137,4 +138,20 @@ test('offer validation and shared recipient limiter prevent repeated email', asy
   assert.equal(h.calls.emailPayload.originalPrice, 100);
   assert.equal(h.calls.emailPayload.newPrice, 90);
   assert.equal(h.calls.emailPayload.productName, '&lt;b&gt;Product&lt;/b&gt;');
+});
+
+test('admin refund payments are recorded atomically without sending email or money', async () => {
+  const h = await harness();
+  const route = await h.route('refunds');
+  const response = await route.PATCH(request('PATCH', { orderId: 'order', status: 'paid', amount: 90, method: 'cash', note: 'Paid in store' }));
+  assert.equal(response.status, 200);
+  assert.equal(h.calls.lastUpdate.refund.amount, 90);
+  assert.equal(h.calls.lastUpdate.refund.updatedBy, 'actor');
+  assert.equal(h.calls.emails, 0);
+});
+test('recording a lower refund total requires an explanation', async () => {
+  const h = await harness({ order: { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }], refund: { amount: 100 } } });
+  const response = await (await h.route('refunds')).PATCH(request('PATCH', { orderId: 'order', status: 'partial', amount: 50, method: 'cash', note: '' }));
+  assert.equal(response.status, 400);
+  assert.equal(h.calls.writes, 0);
 });

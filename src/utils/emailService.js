@@ -2,8 +2,8 @@ import nodemailer from "nodemailer";
 
 const getEnvVars = () => {
     return {
-        gmailUser: process.env.GMAIL_USER,
-        gmailPass: process.env.GMAIL_PASS,
+        gmailUser: process.env.GMAIL_USER || process.env.EMAIL_USER,
+        gmailPass: process.env.GMAIL_PASS || process.env.EMAIL_PASSWORD,
         adminEmail: process.env.ADMIN_EMAIL,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL || 'https://hedoomyy.com'
     };
@@ -251,7 +251,7 @@ export const sendPaymentConfirmationEmail = async (order) => {
   }
 };
 
-export const sendSpecialOfferEmail = async ({ email, productName, discount, newPrice, originalPrice }) => {
+export const sendSpecialOfferEmail = async ({ email, productName, discount, newPrice, originalPrice, couponCode }) => {
   console.log(`📧 [EmailService] sendSpecialOfferEmail called for email: ${email}`);
   const { gmailUser } = getEnvVars();
   const transporter = createTransporter();
@@ -287,7 +287,7 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
             </div>
             <div class="content">
               <h2>Exclusive Offer Just for You!</h2>
-              <p>We noticed your interest in <strong>${productName}</strong>. We'd love to make it yours with a special one-time offer!</p>
+              <p>We noticed your interest in <strong>${productName}</strong>. Here is your personalized discount.</p>
               
               <div class="offer-box">
                 <div class="discount-badge">${discount}% OFF</div>
@@ -297,8 +297,8 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
                 </div>
               </div>
               
-              <p>Click below to complete your purchase with this special price!</p>
-              <a href="${getEnvVars().baseUrl}" class="btn">Claim My Offer</a>
+              <p>Your offer code is <strong>${couponCode || ''}</strong>. Please reply to this email and we will help you place your order at this price.</p>
+              <a href="${getEnvVars().baseUrl}" class="btn">Visit Our Store</a>
             </div>
             <div class="footer">
               <p>This is a personalized offer for ${email}. Don't miss out!</p>
@@ -314,7 +314,7 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
       to: email,
       subject: subject,
       html: html,
-      text: `Exclusive offer for you! Get ${discount}% off on ${productName}. Now only ${newPrice} EGP! Visit our store to claim it.`,
+      text: `Get ${discount}% off on ${productName}. Now ${newPrice} EGP. Your offer code is ${couponCode || ''}. Reply to this email and we will help you place the order at this price. Visit ${getEnvVars().baseUrl}.`,
     });
     console.log(`✅ [EmailService] Special offer email sent successfully to ${email}`);
   } catch (error) {

@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, memo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, query, where, orderBy, limit, getCountFromServer } from "firebase/firestore";
-import { useCollection } from "react-firebase-hooks/firestore";
+import { collection, doc, query, where, orderBy, limit, getCountFromServer } from "firebase/firestore";
+import { useCollection, useDocument } from "react-firebase-hooks/firestore";
 import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
@@ -12,6 +12,10 @@ import { formatDistanceToNow } from "date-fns";
 import { calculateRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
 
 import RoleGuard from "../../components/RoleGuard";
+import InfoTip from "../../components/InfoTip";
+import { useClock } from "../../hooks/useClock";
+import { isActiveCart, timestampMs, DAY_MS, buildPurchaseIndex } from "../../utils/storeOperations";
+import ArchiveTrackingButton from "../../components/ArchiveTrackingButton";
 
 export default function DashboardPage() {
   return (
@@ -24,6 +28,9 @@ export default function DashboardPage() {
 function DashboardContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const now = useClock();
+  const [tracking] = useDocument(doc(db, "settings", "tracking"));
+  const cartsResetAt = timestampMs(tracking?.data()?.cartsResetAt);
   const [showLowStockModal, setShowLowStockModal] = useState(false);
 
   // KPI counts fetched via aggregation (cheap single reads)
@@ -82,7 +89,7 @@ function DashboardContent() {
 
   // LIVE STATS QUERIES
   const livePresenceQuery = query(collection(db, "activePresence"), limit(500));
-  const activeCartsQuery = query(collection(db, "leads"), limit(500));
+  const activeCartsQuery = useMemo(() => query(collection(db, "leads"), where("updatedAt", ">=", new Date(Math.max(now - DAY_MS, cartsResetAt))), orderBy("updatedAt", "desc")), [now, cartsResetAt]);
 
   const [recentProductsSnap] = useCollection(recentProductsQuery);
   const [recentOrdersSnap] = useCollection(recentOrdersQuery);
@@ -91,19 +98,7 @@ function DashboardContent() {
   const [liveSnap] = useCollection(livePresenceQuery);
   const [leadsSnap] = useCollection(activeCartsQuery);
 
-  /* ---------------- LOADING STATE ---------------- */
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-4 border-gray-300 border-t-black rounded-full animate-spin" />
-          <span className="text-sm text-gray-500">Loading dashboard…</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) return null;
+  const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);
 
   /* ---------------- METRICS (memoized) ---------------- */
   const revenue = useMemo(() => {
@@ -120,18 +115,17 @@ function DashboardContent() {
   }).length ?? 0;
 
   // Real-time Live Counters
-  const liveCount = liveSnap?.size || 0;
+  const liveDocs = liveSnap?.docs.filter(item => timestampMs(item.data().lastActive) >= now - 120000) || [];
+  const liveCount = liveDocs.length;
 
   const activeCartsCount = useMemo(() => {
     if (!leadsSnap) return 0;
-    const pendingCartLeads = leadsSnap.docs.filter(d => d.data().status === 'pending' && d.data().lastActivity === 'cart');
-    const seenEmails = new Set();
-    pendingCartLeads.forEach(d => {
-      const email = d.data().email?.toLowerCase();
-      if (email) seenEmails.add(email);
-    });
-    return seenEmails.size;
-  }, [leadsSnap]);
+    const pendingCartLeads = leadsSnap.docs.filter(d => isActiveCart(d.data(), now, cartsResetAt, purchaseIndex));
+return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCase() || item.data().sessionId || item.id)).size;
+  }, [leadsSnap, now, cartsResetAt, purchaseIndex]);
+
+  if (loading) return <p className="p-8" role="status">Loading dashboard...</p>;
+  if (!user) return null;
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-8 py-10 dark:bg-[#1a1b23] dark:text-white">
@@ -303,8 +297,8 @@ function DashboardContent() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mt-12 mb-12">
 
           {/* LIVE NOW DETAILS */}
-          <div className="bg-white w-full lg:w-96 rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
-            <div className="flex justify-between items-center mb-6">
+          <div className="bg-white w-full rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
               <h2 className="text-xl font-bold text-gray-900">Live Now Details</h2>
               <span className="flex items-center gap-2 text-[10px] font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full uppercase tracking-widest">
                 <span className="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-pulse" />
@@ -312,10 +306,10 @@ function DashboardContent() {
               </span>
             </div>
             <div className="space-y-3 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
-              {liveSnap?.docs.length === 0 ? (
+              {liveDocs.length === 0 ? (
                 <p className="text-gray-400 text-sm text-center py-10">No users online.</p>
               ) : (
-                liveSnap?.docs.map(doc => (
+                liveDocs.map(doc => (
                   <div key={doc.id} className="flex items-center justify-between p-4 bg-gray-50/50 rounded-2xl dark:bg-gray-800/40">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-xs">👤</div>
@@ -336,18 +330,19 @@ function DashboardContent() {
           </div>
 
           {/* ACTIVE CARTS DETAILS */}
-          <div className="bg-white w-full lg:w-96 rounded-3xl shadow-sm p-4 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+          <div className="bg-white w-full rounded-3xl shadow-sm p-4 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-gray-900">Active Carts Details</h2>
+              <h2 className="text-xl font-bold text-gray-900">Carts in the last 24 hours<InfoTip label="Recent carts">People who added items to a cart in the last 24 hours and have not finished buying. Old carts drop out automatically.</InfoTip></h2>
               <Link href="/leads" className="text-xs font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full transition-colors">
                 View All Leads
               </Link>
             </div>
+            <div className="mb-4"><ArchiveTrackingButton scope="carts" /><p className="mt-2 text-xs text-gray-500">Only the last 24 hours are shown. This list updates every minute.</p></div>
             <div className="space-y-3 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
               {(() => {
                 if (!leadsSnap) return null;
-                const filtered = leadsSnap.docs.filter(d => d.data().status === 'pending' && d.data().lastActivity === 'cart');
-                if (filtered.length === 0) return <p className="text-gray-400 text-sm text-center py-10">No active carts.</p>;
+                const filtered = leadsSnap.docs.filter(d => isActiveCart(d.data(), now, cartsResetAt, purchaseIndex));
+                if (filtered.length === 0) return <p className="text-gray-400 text-sm text-center py-10">No carts recorded in the last 24 hours.</p>;
 
                 // Sort by most recent
                 const sorted = [...filtered].sort((a, b) => (b.data().updatedAt?.toMillis() || 0) - (a.data().updatedAt?.toMillis() || 0));
@@ -356,7 +351,7 @@ function DashboardContent() {
                 const uniqueList = [];
                 const seenEmails = new Set();
                 for (const doc of sorted) {
-                  const email = doc.data().email?.toLowerCase();
+                  const email = doc.data().email?.trim().toLowerCase() || doc.data().sessionId;
                   if (email) {
                     if (!seenEmails.has(email)) {
                       seenEmails.add(email);
@@ -405,7 +400,7 @@ const DashboardCard = memo(function DashboardCard({ title, value, highlighted, o
         } hover:shadow-md dark:bg-[#1a1b23] ${className}`}
     >
       <div className="flex justify-between items-start mb-2">
-        <p className="text-sm text-gray-500 dark:text-gray-400">{title}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{title}<InfoTip label={title}>{({ "Live Now": "People who were active in the last two minutes.", "Active Carts": "People with a cart from the last 24 hours who have not finished buying.", "Products": "Products currently marked active.", "Orders": "All recorded orders.", "Revenue": "Product order value before product costs. Cancelled orders and delivery fees are not included. This is not collected cash.", "Low Stock": "Products with only one to four items left." })[title] || "A quick view of your store."}</InfoTip></p>
         {highlighted && (
           <span className="flex h-2 w-2 relative">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>

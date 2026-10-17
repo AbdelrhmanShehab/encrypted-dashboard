@@ -7,6 +7,8 @@ import { db } from "../../firebaseConfig";
 import RoleGuard from "../../components/RoleGuard";
 import Image from "next/image";
 import Link from "next/link";
+import InfoTip from "../../components/InfoTip";
+import { leadIntent, isOpenLead, timestampMs, buildPurchaseIndex, leadHasOrder } from "../../utils/storeOperations";
 
 export default function LeadsPage() {
     return (
@@ -19,13 +21,17 @@ export default function LeadsPage() {
 function LeadsContent() {
     const [filter, setFilter] = useState("all"); // all, cart, view
     const [searchTerm, setSearchTerm] = useState("");
+    const [sort, setSort] = useState("newest");
 
     // 1. Fetch leads
-    const leadsQuery = query(collection(db, "leads"), orderBy("updatedAt", "desc"), limit(500));
-    const [leadsSnap, leadsLoading] = useCollection(leadsQuery);
+    const leadsQuery = query(collection(db, "leads"), orderBy("updatedAt", "desc"));
+    const [leadsSnap, leadsLoading, leadsError] = useCollection(leadsQuery);
+
+    const [ordersSnap, , ordersError] = useCollection(collection(db, "orders"));
+    const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);
 
     // 2. Fetch products (minimal info for display)
-    const productsQuery = query(collection(db, "products"), limit(500));
+    const productsQuery = query(collection(db, "products"));
     const [productsSnap] = useCollection(productsQuery);
 
     const productsMap = useMemo(() => {
@@ -35,8 +41,8 @@ function LeadsContent() {
             const data = d.data();
             map[d.id] = {
                 title: data.title,
-                image: data.images?.[0] || "/placeholder.png",
-                price: data.variants?.[0]?.price || 0
+                image: data.images?.[0] || "/images/product-default.svg",
+                price: Number(data.price) || 0
             };
         });
         return map;
@@ -50,12 +56,21 @@ function LeadsContent() {
             product: productsMap[doc.data().productId] || null
         }));
 
-        // Filter by status (only pending)
-        list = list.filter(l => l.status === 'pending');
+        // Keep only the latest record per shopper and product, including archive generations.
+        const latest = new Map();
+        for (const lead of list.sort((a, b) => timestampMs(b.updatedAt) - timestampMs(a.updatedAt))) {
+          const identity = lead.email?.trim().toLowerCase() || lead.sessionId || lead.id;
+          const key = identity + ":" + lead.productId;
+          if (!latest.has(key)) latest.set(key, lead);
+        }
+        list = [...latest.values()];
+
+        // Hide archived and converted leads.
+        list = list.filter(lead => isOpenLead(lead) && !leadHasOrder(lead, purchaseIndex));
 
         // Filter by type
         if (filter !== "all") {
-            list = list.filter(l => l.lastActivity === filter);
+            list = list.filter(l => leadIntent(l) === filter);
         }
 
         // Search
@@ -68,8 +83,8 @@ function LeadsContent() {
             );
         }
 
-        return list;
-    }, [leadsSnap, productsMap, filter, searchTerm]);
+        return list.sort((a, b) => sort === "oldest" ? timestampMs(a.updatedAt) - timestampMs(b.updatedAt) : timestampMs(b.updatedAt) - timestampMs(a.updatedAt));
+    }, [leadsSnap, productsMap, filter, searchTerm, sort, purchaseIndex]);
 
     if (leadsLoading) {
         return (
@@ -84,20 +99,22 @@ function LeadsContent() {
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white">Retargeting Leads</h1>
+                        <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white">Interested customers<InfoTip label="Interested customers">People who looked at a product or added it to a cart, but have not finished buying it.</InfoTip></h1>
                         <p className="text-gray-500 mt-1 dark:text-gray-400">Identify users who showed interest but haven't purchased yet.</p>
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-3">
+                        <InfoTip label="Lead filters">All leads shows everyone. Abandoned carts shows people who added a product to a cart. Product interests shows people who only viewed or clicked it. Newest first puts the latest activity at the top.</InfoTip>
                         <select
                             value={filter}
                             onChange={(e) => setFilter(e.target.value)}
                             className="bg-white border border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-800 dark:border-gray-700"
                         >
-                            <option value="all">All Intentions</option>
+                            <option value="all">All leads</option>
                             <option value="cart">Abandoned Carts</option>
                             <option value="view">Product Interests</option>
                         </select>
+                        <select aria-label="Sort leads" value={sort} onChange={event => setSort(event.target.value)} className="rounded-xl border bg-white px-4 py-2 text-sm dark:bg-gray-800"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
                         <div className="relative">
                             <input
                                 type="text"
@@ -113,7 +130,9 @@ function LeadsContent() {
                     </div>
                 </header>
 
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900/40 dark:border-gray-800">
+                {(leadsError || ordersError) && <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-4 text-rose-700">Leads could not load. Check your connection and access.</p>}
+                <p className="mb-4 text-sm text-gray-500">Abandoned carts are cart activity with no completed purchase. Product interest includes views and clicks. Most recent activity determines the group.</p>
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900/40 dark:border-gray-800">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800/50 dark:border-gray-700">
@@ -121,7 +140,7 @@ function LeadsContent() {
                                 <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Product Interest</th>
                                 <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Intensity</th>
                                 <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Last Active</th>
-                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest text-center">Action</th>
+                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest text-center">Action<InfoTip label="Send offer">Email this customer a discount offer. Checkout does not accept codes yet, so staff must help them place the order.</InfoTip></th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
@@ -157,7 +176,7 @@ function LeadsContent() {
                                             )}
                                         </td>
                                         <td className="p-4">
-                                            {lead.lastActivity === 'cart' ? (
+                                            {leadIntent(lead) === 'cart' ? (
                                                 <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
                                                     🔥 Abandoned Cart
                                                 </span>
@@ -168,14 +187,16 @@ function LeadsContent() {
                                             )}
                                         </td>
                                         <td className="p-4 text-sm text-gray-500 dark:text-gray-400">
-                                            {lead.updatedAt?.toDate().toLocaleString([], { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                                            {new Date(timestampMs(lead.updatedAt)).toLocaleString([], { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                                         </td>
                                         <td className="p-4 text-center">
                                             <Link
-                                                href={`/offers?email=${encodeURIComponent(lead.email)}&pid=${lead.productId}&lid=${lead.id}`}
+                                                href={lead.product && lead.email ? `/offers?email=${encodeURIComponent(lead.email)}&pid=${encodeURIComponent(lead.productId)}&lid=${encodeURIComponent(lead.id)}` : "#"}
+                                                aria-disabled={!lead.product || !lead.email}
+                                                onClick={event => { if (!lead.product || !lead.email) event.preventDefault(); }}
                                                 className="inline-flex items-center gap-2 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition"
                                             >
-                                                Send Offer
+                                                {!lead.product || !lead.email ? "Unavailable" : lead.status === "offered" ? "Offer sent - send again" : "Send offer"}
                                             </Link>
                                         </td>
                                     </tr>

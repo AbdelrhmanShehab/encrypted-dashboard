@@ -17,7 +17,7 @@ service cloud.firestore {
     }
     match /expenses/{id} { allow read: if admin(); allow write: if false; }
     match /settings/{id} {
-      allow read: if id == 'website' || admin();
+      allow read: if id in ['website', 'tracking'] || admin();
       allow write: if id == 'website' && admin();
     }
     match /orders/{id} { allow read: if staff(); allow write: if false; }
@@ -27,6 +27,9 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /_rateLimits/{id} { allow read, write: if false; }
+    match /maintenance_backups/{document=**} { allow read, write: if false; }
+    match /tracking_archives/{document=**} { allow read, write: if false; }
+    match /refund_payment_history/{id} { allow read: if admin(); allow write: if false; }
     // Merge the rules for other storefront collections from the audited live rules.
     // This file is a restricted baseline; unknown collections are denied.
   }

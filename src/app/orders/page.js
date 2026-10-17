@@ -16,6 +16,7 @@ import Image from "next/image";
 import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
+import { customerKeyForOrder } from "../../utils/customerIdentity";
 
 function getOrderTimestamp(order) {
   if (!order) return 0;
@@ -78,6 +79,7 @@ function OrdersContent() {
   const { user, role, loading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const customerKey = searchParams.get("customerKey") || "";
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -179,6 +181,8 @@ function OrdersContent() {
       ...docItem.data(),
     }));
 
+    if (customerKey) list = list.filter(order => customerKeyForOrder(order) === customerKey);
+
     // Status filter
     if (statusFilter !== "all") {
       list = list.filter((order) => order.status === statusFilter);
@@ -274,6 +278,7 @@ function OrdersContent() {
     return list;
   }, [
     snapshot,
+    customerKey,
     searchTerm,
     statusFilter,
     paymentMethodFilter,
@@ -700,6 +705,7 @@ function OrdersContent() {
           </div>
         </header>
 
+        {customerKey && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-50 p-4 text-sm text-indigo-900"><p>Showing orders for the customer you selected.</p><button className="font-semibold underline" onClick={() => router.push("/orders")}>Show all customers</button></div>}
         {/* FILTERS & SEARCH CARD */}
         <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-800/80 dark:border-gray-700 mb-6 space-y-3">
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">

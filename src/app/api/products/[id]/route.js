@@ -34,10 +34,10 @@ export async function PATCH(request, { params }) {
     }
 
     // 2. Validate pricing (if provided)
-    if (price !== undefined && Number(price) <= 0) {
+    if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
       return NextResponse.json({ error: 'Selling price must be greater than 0' }, { status: 400 });
     }
-    if (cost !== undefined && Number(cost) < 0) {
+    if (cost !== undefined && (!Number.isFinite(Number(cost)) || Number(cost) < 0)) {
       return NextResponse.json({ error: 'Cost price cannot be negative' }, { status: 400 });
     }
 
@@ -76,6 +76,14 @@ export async function PATCH(request, { params }) {
 
     const db = getAdminDb();
     const productRef = db.collection('products').doc(productId);
+    if (updates.originalPrice != null) {
+      const current = await productRef.get();
+      const salePrice = Number(price ?? current.data()?.price);
+      if (!Number.isFinite(Number(updates.originalPrice)) || Number(updates.originalPrice) < salePrice) {
+        return NextResponse.json({ error: 'Original price must be at least the sale price, or left blank' }, { status: 400 });
+      }
+      updates.originalPrice = Number(updates.originalPrice);
+    }
     
     const finalUpdates = {
       ...updates,
