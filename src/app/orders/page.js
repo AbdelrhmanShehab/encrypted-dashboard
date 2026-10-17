@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import {
   collection,
   doc,
@@ -11,17 +11,44 @@ import {
 import { db } from "../../firebaseConfig";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { useAuth } from "../../context/AuthContext";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { useCallback } from "react";
 import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
+
+function getOrderTimestamp(order) {
+  if (!order) return 0;
+  const ca = order.createdAt;
+  if (!ca) return 0;
+  if (typeof ca.toMillis === "function") return ca.toMillis();
+  if (typeof ca.toDate === "function") return ca.toDate().getTime();
+  if (typeof ca.seconds === "number") {
+    return ca.seconds * 1000 + (ca.nanoseconds ? Math.floor(ca.nanoseconds / 1000000) : 0);
+  }
+  const d = new Date(ca);
+  const t = d.getTime();
+  return isNaN(t) ? 0 : t;
+}
 
 function formatOrderDate(createdAt) {
   if (!createdAt) return "N/A";
   if (typeof createdAt.toDate === "function") {
     return createdAt.toDate().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  if (typeof createdAt.toMillis === "function") {
+    return new Date(createdAt.toMillis()).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  if (typeof createdAt.seconds === "number") {
+    return new Date(createdAt.seconds * 1000).toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -40,18 +67,64 @@ function formatOrderDate(createdAt) {
 export default function OrdersPage() {
   return (
     <RoleGuard allowedRoles={["admin", "worker"]}>
-      <OrdersContent />
+      <Suspense fallback={<div className="p-12 text-center text-gray-500 font-medium">Loading orders...</div>}>
+        <OrdersContent />
+      </Suspense>
     </RoleGuard>
   );
 }
 
 function OrdersContent() {
-  const { user, loading } = useAuth();
+  const { user, role, loading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [cancelModalData, setCancelModalData] = useState(null);
+  const [isActionProcessing, setIsActionProcessing] = useState(false);
+  const [activeAction, setActiveAction] = useState(null);
+
+  // Pagination State (Strictly 15 orders per page)
+  const ORDERS_PER_PAGE = 15;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Additional Filter States
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [dateRangeFilter, setDateRangeFilter] = useState("all");
+
+  const confirmCancellation = (order) => {
+    return new Promise((resolve) => {
+      setCancelModalData({
+        order,
+        resolve,
+        reason: "",
+        isSubmitting: false,
+      });
+    });
+  };
+
+  const handleDismissCancel = () => {
+    if (cancelModalData?.isSubmitting || isActionProcessing) return;
+    if (cancelModalData?.resolve) {
+      cancelModalData.resolve({ confirmed: false });
+    }
+    setCancelModalData(null);
+  };
+
+  const handleConfirmCancel = () => {
+    if (!cancelModalData || cancelModalData.isSubmitting || isActionProcessing) return;
+    setCancelModalData((prev) => (prev ? { ...prev, isSubmitting: true } : prev));
+    if (cancelModalData.resolve) {
+      cancelModalData.resolve({
+        confirmed: true,
+        reason: cancelModalData.reason || "",
+      });
+    }
+  };
 
   const ordersQuery = query(
     collection(db, "orders"),
@@ -67,6 +140,36 @@ function OrdersContent() {
     }
   }, [user, loading, router]);
 
+  // Reset to page 1 whenever any filter or search term changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, paymentMethodFilter, paymentStatusFilter, sourceFilter, dateRangeFilter]);
+
+  // Handle URL query parameter ?orderId=... to auto-open specific order
+  useEffect(() => {
+    const targetId = searchParams?.get("orderId") || searchParams?.get("id");
+    if (!targetId || !snapshot || snapshot.docs.length === 0) return;
+
+    const allDocs = snapshot.docs.map((docItem) => ({
+      id: docItem.id,
+      ...docItem.data(),
+    }));
+
+    const cleanTarget = targetId.trim();
+    const found = allDocs.find(
+      (o) =>
+        o.id === cleanTarget ||
+        o.id?.toLowerCase() === cleanTarget.toLowerCase() ||
+        o.id?.slice(0, 8).toUpperCase() === cleanTarget.replace(/^#/, "").toUpperCase() ||
+        String(o.orderNumber) === cleanTarget ||
+        `#${o.id.slice(0, 8).toUpperCase()}` === cleanTarget.toUpperCase()
+    );
+
+    if (found) {
+      setSelectedOrder(found);
+    }
+  }, [searchParams, snapshot]);
+
   /* MAP & FILTER ORDERS */
   const filteredOrders = useMemo(() => {
     if (!snapshot) return [];
@@ -76,10 +179,80 @@ function OrdersContent() {
       ...docItem.data(),
     }));
 
+    // Status filter
     if (statusFilter !== "all") {
       list = list.filter((order) => order.status === statusFilter);
     }
 
+    // Payment method filter
+    if (paymentMethodFilter !== "all") {
+      if (paymentMethodFilter === "online") {
+        list = list.filter((order) => order.payment?.method === "online");
+      } else if (paymentMethodFilter === "cash") {
+        list = list.filter(
+          (order) =>
+            order.payment?.method === "cash" ||
+            order.payment?.method === "cod" ||
+            !order.payment?.method
+        );
+      }
+    }
+
+    // Payment status / verification filter
+    if (paymentStatusFilter !== "all") {
+      if (paymentStatusFilter === "fully_paid") {
+        list = list.filter((order) => Boolean(order.payment?.fullyPaid));
+      } else if (paymentStatusFilter === "deposit_paid") {
+        list = list.filter(
+          (order) => Boolean(order.payment?.paid) && !order.payment?.fullyPaid
+        );
+      } else if (paymentStatusFilter === "pending_deposit") {
+        list = list.filter(
+          (order) => !order.payment?.paid && !order.payment?.fullyPaid
+        );
+      }
+    }
+
+    // Source filter (storefront vs manual)
+    if (sourceFilter !== "all") {
+      if (sourceFilter === "manual") {
+        list = list.filter((order) => Boolean(order.isManual));
+      } else if (sourceFilter === "storefront") {
+        list = list.filter((order) => !order.isManual);
+      }
+    }
+
+    // Date range filter
+    if (dateRangeFilter !== "all") {
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+      const startOf7DaysAgo = startOfToday - 6 * 24 * 60 * 60 * 1000;
+      const startOf30DaysAgo = startOfToday - 29 * 24 * 60 * 60 * 1000;
+      const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+      list = list.filter((order) => {
+        let t = 0;
+        if (order.createdAt?.toMillis) {
+          t = order.createdAt.toMillis();
+        } else if (order.createdAt?.toDate) {
+          t = order.createdAt.toDate().getTime();
+        } else if (order.createdAt) {
+          const d = new Date(order.createdAt);
+          t = isNaN(d.getTime()) ? 0 : d.getTime();
+        }
+        if (!t) return false;
+
+        if (dateRangeFilter === "today") return t >= startOfToday;
+        if (dateRangeFilter === "yesterday") return t >= startOfYesterday && t < startOfToday;
+        if (dateRangeFilter === "last7days") return t >= startOf7DaysAgo;
+        if (dateRangeFilter === "last30days") return t >= startOf30DaysAgo;
+        if (dateRangeFilter === "thisMonth") return t >= startOfThisMonth;
+        return true;
+      });
+    }
+
+    // Search query
     if (searchTerm.trim() !== "") {
       const term = searchTerm.toLowerCase();
       list = list.filter((order) => {
@@ -95,37 +268,142 @@ function OrdersContent() {
       });
     }
 
+    // Authoritative newest-to-oldest sorting across all filters & searches
+    list.sort((a, b) => getOrderTimestamp(b) - getOrderTimestamp(a));
+
     return list;
-  }, [snapshot, searchTerm, statusFilter]);
+  }, [
+    snapshot,
+    searchTerm,
+    statusFilter,
+    paymentMethodFilter,
+    paymentStatusFilter,
+    sourceFilter,
+    dateRangeFilter,
+  ]);
+
+  // Pagination Calculations (15 per page)
+  const totalOrders = filteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(totalOrders / ORDERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ORDERS_PER_PAGE;
+  const endIndex = Math.min(startIndex + ORDERS_PER_PAGE, totalOrders);
+
+  const paginatedOrders = useMemo(() => {
+    return filteredOrders.slice(startIndex, endIndex);
+  }, [filteredOrders, startIndex, endIndex]);
+
+  const hasActiveFilters =
+    searchTerm.trim() !== "" ||
+    statusFilter !== "all" ||
+    paymentMethodFilter !== "all" ||
+    paymentStatusFilter !== "all" ||
+    sourceFilter !== "all" ||
+    dateRangeFilter !== "all";
+
+  const resetFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("all");
+    setPaymentMethodFilter("all");
+    setPaymentStatusFilter("all");
+    setSourceFilter("all");
+    setDateRangeFilter("all");
+    setCurrentPage(1);
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (safePage > 3) pages.push("...");
+      const start = Math.max(2, safePage - 1);
+      const end = Math.min(totalPages - 1, safePage + 1);
+      for (let i = start; i <= end; i++) {
+        pages.push(i);
+      }
+      if (safePage < totalPages - 2) pages.push("...");
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [totalPages, safePage]);
+
+  /* SAFE AUTHENTICATED FETCH WITH AUTOMATIC TOKEN REFRESH ON 401 */
+  const fetchWithAuth = useCallback(async (url, options = {}) => {
+    if (!user) throw new Error("You must be logged in to perform this action.");
+
+    let token;
+    try {
+      token = await user.getIdToken();
+    } catch {
+      token = await user.getIdToken(true);
+    }
+
+    const headers = {
+      ...(options.headers || {}),
+      "Authorization": `Bearer ${token}`,
+    };
+
+    let response = await fetch(url, { ...options, headers });
+
+    // If 401 Unauthorized (e.g. token expired), force refresh token once and retry
+    if (response.status === 401) {
+      console.warn("⚠️ Received 401 Unauthorized. Forcing token refresh and retrying...");
+      try {
+        token = await user.getIdToken(true);
+        const retryHeaders = {
+          ...(options.headers || {}),
+          "Authorization": `Bearer ${token}`,
+        };
+        response = await fetch(url, { ...options, headers: retryHeaders });
+      } catch (refreshErr) {
+        console.error("Token refresh failed:", refreshErr);
+        throw new Error("Your session has expired. Please refresh the page or log in again.");
+      }
+    }
+
+    return response;
+  }, [user]);
 
   /* UPDATE STATUS + RESTORE STOCK */
   const updateStatus = async (order, newStatus) => {
-    if (order.status === newStatus) return;
+    if (order.status === newStatus || isActionProcessing) return;
+
+    let cancellationReason = "";
+    if (newStatus === "cancelled") {
+      const confirmation = await confirmCancellation(order);
+      // Strictly abort if user selected No, Cancel, Close, X, Escape, or clicked outside:
+      if (!confirmation || !confirmation.confirmed) {
+        return;
+      }
+      cancellationReason = confirmation.reason || "";
+    }
 
     // PREVENT CONFIRMATION IF PAYMENT IS NOT VERIFIED (except manual orders or cash orders)
-    const isDepositExempt = Boolean(order.isManual || order.payment?.method === "cash");
+    const isDepositExempt = Boolean(order.isManual || order.payment?.method === "cash" || order.payment?.method === "cod");
     if (newStatus === "confirmed" && !order.payment?.paid && !isDepositExempt) {
       alert("Please confirm the payment (deposit) before confirming this order.");
       return;
     }
 
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      setIsActionProcessing(true);
+      setActiveAction(newStatus);
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
           status: newStatus,
-          message: newStatus === 'cancelled' ? (window.prompt("Enter cancellation reason (optional):") || "") : "",
+          message: newStatus === 'cancelled' ? cancellationReason : "",
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
@@ -135,36 +413,41 @@ function OrdersContent() {
         throw new Error(errorData.error || `Server returned ${response.status}`);
       }
 
-      // Update local state if modal is open
+      // Update local state if modal is open only on success
       if (selectedOrder?.id === order.id) {
         setSelectedOrder({ ...order, status: newStatus });
       }
     } catch (error) {
       console.error("❌ Error updating status:", error);
       alert(`Error updating order status: ${error.message}`);
+    } finally {
+      setIsActionProcessing(false);
+      setActiveAction(null);
+      setCancelModalData(null);
     }
   };
 
   /* CONFIRM TOTAL COLLECTION (After Delivery) */
   const confirmTotalCollected = async (order) => {
+    if (isActionProcessing) return;
     if (!confirm("Are you sure you have collected the FULL remaining amount for this order?")) return;
 
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      setIsActionProcessing(true);
+      setActiveAction('collecting');
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
           paymentFullyPaid: true,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
@@ -183,22 +466,31 @@ function OrdersContent() {
     } catch (error) {
       console.error("❌ Error confirming collection:", error);
       alert(`Error confirming collection: ${error.message}`);
+    } finally {
+      setIsActionProcessing(false);
+      setActiveAction(null);
     }
   };
 
   /* CONFIRM/REJECT PAYMENT */
   const verdictPayment = async (order, isPaid) => {
-    const message = !isPaid ? (window.prompt("Enter reason for payment rejection:") || "Payment was not approved. Please re-order or contact support.") : "";
-    
-    if (!isPaid && !message) return; // Cancel if no reason provided for rejection
+    if (isActionProcessing) return;
+    let message = "";
+    if (!isPaid) {
+      const promptResult = window.prompt("Enter reason for payment rejection (or click Cancel to abort):");
+      if (promptResult === null) {
+        return; // User clicked Cancel: abort immediately
+      }
+      message = promptResult.trim() || "Payment was not approved. Please re-order or contact support.";
+    }
 
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      setIsActionProcessing(true);
+      setActiveAction(isPaid ? 'confirming_payment' : 'rejecting_payment');
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: order.id, 
@@ -206,9 +498,9 @@ function OrdersContent() {
           paymentPaid: isPaid,
           message,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName
           }
         }),
       });
@@ -228,41 +520,69 @@ function OrdersContent() {
     } catch (error) {
       console.error("❌ Error updating payment:", error);
       alert(`Error updating payment: ${error.message}`);
+    } finally {
+      setIsActionProcessing(false);
+      setActiveAction(null);
     }
   };
 
   /* DELETE ORDER PERMANENTLY */
   const deleteOrder = async (orderId) => {
+    if (isActionProcessing) return;
     if (!confirm("⚠️ PERMANENT DELETE: Are you absolutely sure? This order will be removed from the database forever and cannot be recovered.")) return;
     
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      setIsActionProcessing(true);
+      setActiveAction('deleting');
+      const response = await fetchWithAuth("/api/orders", {
         method: "DELETE",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName
           }
         }),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        // If client is admin and server had auth/connection error, perform client-side deletion
+        if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
+          console.warn("API delete returned error, falling back to direct Firestore delete:", errorData);
+          const { doc, deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "orders", orderId));
+          setSelectedOrder(null);
+          alert("Order deleted successfully.");
+          return;
+        }
         throw new Error(errorData.error || `Server returned ${response.status}`);
       }
 
       setSelectedOrder(null);
       alert("Order deleted successfully.");
     } catch (error) {
+      if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
+        try {
+          console.warn("Exception in deleteOrder, falling back to direct Firestore delete:", error);
+          const { doc, deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "orders", orderId));
+          setSelectedOrder(null);
+          alert("Order deleted successfully.");
+          return;
+        } catch (clientErr) {
+          console.error("Client fallback delete failed:", clientErr);
+        }
+      }
       console.error("❌ Error deleting order:", error);
       alert(`Error deleting order: ${error.message}`);
+    } finally {
+      setIsActionProcessing(false);
+      setActiveAction(null);
     }
   };
 
@@ -271,8 +591,9 @@ function OrdersContent() {
   const [returnQtys, setReturnQtys] = useState({});
 
   const openReturnModal = () => {
+    if (isActionProcessing) return;
     const initialQtys = {};
-    (selectedOrder.items || []).forEach(item => {
+    (selectedOrder?.items || []).forEach(item => {
       initialQtys[item.variantId] = 0;
     });
     setReturnQtys(initialQtys);
@@ -280,31 +601,48 @@ function OrdersContent() {
   };
 
   const submitPartialReturn = async () => {
-    const hasReturns = Object.values(returnQtys).some(q => q > 0);
+    if (isActionProcessing) return;
+    const hasReturns = Object.values(returnQtys).some(q => Number(q) > 0);
     if (!hasReturns) {
       alert("No quantities selected for return.");
       return;
     }
 
-    if (!confirm("Are you sure you want to process this partial return? The stock will be restored and totals will be updated.")) return;
+    // Validate quantities upfront
+    for (const item of (selectedOrder?.items || [])) {
+      const q = returnQtys[item.variantId];
+      if (q != null && q !== 0) {
+        const numQ = Number(q);
+        if (isNaN(numQ) || !Number.isInteger(numQ) || numQ < 0) {
+          alert(`Invalid return quantity for ${item.title}. Must be a positive integer.`);
+          return;
+        }
+        const currentReturned = item.returnedQty || 0;
+        const maxReturnable = item.qty - currentReturned;
+        if (numQ > maxReturnable) {
+          alert(`Cannot return ${numQ} of ${item.title}. Max returnable is ${maxReturnable}.`);
+          return;
+        }
+      }
+    }
 
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/orders", {
+      setIsActionProcessing(true);
+      setActiveAction('returning');
+      const response = await fetchWithAuth("/api/orders", {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({ 
           orderId: selectedOrder.id, 
           action: 'partial_return',
           returns: returnQtys,
           user: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            role: user.role || 'user'
+            uid: user?.uid,
+            email: user?.email,
+            displayName: user?.displayName,
+            role: user?.role || 'user'
           }
         }),
       });
@@ -314,12 +652,40 @@ function OrdersContent() {
         throw new Error(errorData.error || `Server returned ${response.status}`);
       }
 
-      alert("Partial return processed successfully. Wait a moment for data to refresh.");
+      // Update selectedOrder so the modal immediately reflects the new returned quantities & subtotal
+      if (selectedOrder) {
+        const updatedItems = (selectedOrder.items || []).map((item) => {
+          const ret = Number(returnQtys[item.variantId]) || 0;
+          return {
+            ...item,
+            returnedQty: (item.returnedQty || 0) + ret,
+          };
+        });
+        const newSubtotal = updatedItems.reduce(
+          (sum, item) => sum + item.price * (item.qty - (item.returnedQty || 0)),
+          0
+        );
+        const discount = selectedOrder.totals?.discount || 0;
+        const shipping = selectedOrder.totals?.shipping || 0;
+        setSelectedOrder({
+          ...selectedOrder,
+          items: updatedItems,
+          totals: {
+            ...selectedOrder.totals,
+            subtotal: newSubtotal,
+            total: Math.max(0, newSubtotal + shipping - discount),
+          },
+        });
+      }
+
+      alert("Partial return processed successfully.");
       setShowReturnModal(false);
-      // We will let Firestore snapshot listener update the UI
     } catch (error) {
       console.error("❌ Error processing partial return:", error);
       alert(`Error processing partial return: ${error.message}`);
+    } finally {
+      setIsActionProcessing(false);
+      setActiveAction(null);
     }
   };
 
@@ -327,110 +693,310 @@ function OrdersContent() {
   return (
     <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
       <div className="max-w-7xl mx-auto">
-        <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Orders</h1>
-            <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">Manage and track your customer orders.</p>
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Orders</h1>
+            <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">Manage, track, and process customer orders.</p>
           </div>
+        </header>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative">
+        {/* FILTERS & SEARCH CARD */}
+        <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-800/80 dark:border-gray-700 mb-6 space-y-3">
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+            {/* Search Input */}
+            <div className="relative flex-1">
               <input
                 type="text"
-                placeholder="Search orders..."
+                placeholder="Search by customer name, phone, email, order ID..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black/5 w-64 shadow-sm transition-all dark:bg-gray-800 dark:border-gray-700 dark:text-white"
+                className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white transition-all"
               />
               <svg className="w-4 h-4 absolute left-3 top-2.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-white border border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-black/5 shadow-sm transition-all outline-none dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-            >
-              <option value="all">All Status</option>
-              <option value="pending">Pending</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="shipped">Shipped</option>
-              <option value="delivered">Delivered</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+            {/* Reset Filters Button */}
+            {hasActiveFilters && (
+              <button
+                onClick={resetFilters}
+                className="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors dark:bg-rose-900/30 dark:text-rose-300 dark:hover:bg-rose-900/50 flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+                Reset Filters
+              </button>
+            )}
           </div>
-        </header>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-[#1a1b23] dark:border-gray-800">
-          <table className="w-full min-w-[800px] text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700">
-                <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Order</th>
-                <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer</th>
-                <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
-                <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Total</th>
-                <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Status</th>
-              </tr>
-            </thead>
+          {/* Filter Dropdowns Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-1">
+            {/* Status Filter */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Status</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+              >
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="shipped">Shipped</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="payment_rejected">Payment Rejected</option>
+              </select>
+            </div>
 
-            <tbody className="divide-y divide-gray-50">
-              {ordersLoading ? (
-                <tr>
-                  <td colSpan={5} className="p-20 text-center text-gray-400">
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-300"></div>
-                      <span>Loading orders...</span>
-                    </div>
-                  </td>
+            {/* Payment Method Filter */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Method</label>
+              <select
+                value={paymentMethodFilter}
+                onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+              >
+                <option value="all">All Methods</option>
+                <option value="online">💳 Online (Instapay)</option>
+                <option value="cash">💵 Cash on Delivery</option>
+              </select>
+            </div>
+
+            {/* Payment Verification / Paid Status Filter */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Status</label>
+              <select
+                value={paymentStatusFilter}
+                onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+              >
+                <option value="all">All Payment Status</option>
+                <option value="fully_paid">✓ Fully Paid / Collected</option>
+                <option value="deposit_paid">✓ Deposit Paid</option>
+                <option value="pending_deposit">Pending Deposit / Unpaid</option>
+              </select>
+            </div>
+
+            {/* Source Filter (Storefront vs Manual) */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Source</label>
+              <select
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+              >
+                <option value="all">All Sources</option>
+                <option value="storefront">Storefront</option>
+                <option value="manual">Manual Order</option>
+              </select>
+            </div>
+
+            {/* Date Range Filter */}
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Date Range</label>
+              <select
+                value={dateRangeFilter}
+                onChange={(e) => setDateRangeFilter(e.target.value)}
+                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-black/5 dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+              >
+                <option value="all">All Time</option>
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="last7days">Last 7 Days</option>
+                <option value="last30days">Last 30 Days</option>
+                <option value="thisMonth">This Month</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* ORDERS TABLE CARD */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#1a1b23] dark:border-gray-800">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[800px] text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700">
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-14">#</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Order</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Payment</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Total</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Status</th>
                 </tr>
-              ) : filteredOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-20 text-center text-gray-400">
-                    No orders found matching your criteria.
-                  </td>
-                </tr>
-              ) : (
-                filteredOrders.map((order) => (
-                  <tr
-                    key={order.id}
-                    onClick={() => setSelectedOrder(order)}
-                    className={`group hover:bg-gray-50/80 cursor-pointer transition-colors dark:hover:bg-gray-800 ${
-                      (order.status === 'cancelled' || order.status === 'payment_rejected') ? 'opacity-60 bg-gray-50/30' : ''
-                    }`}
-                  >
-                    <td className="p-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-gray-900 dark:text-white text-sm">#{order.id.slice(0, 6).toUpperCase()}</span>
-                        {order.isManual && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
-                            Manual
-                          </span>
+              </thead>
+
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+                {ordersLoading ? (
+                  <tr>
+                    <td colSpan={7} className="p-20 text-center text-gray-400">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-300"></div>
+                        <span>Loading orders...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : paginatedOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-20 text-center text-gray-400">
+                      <div className="flex flex-col items-center gap-2">
+                        <svg className="w-8 h-8 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>No orders found matching your criteria.</span>
+                        {hasActiveFilters && (
+                          <button
+                            onClick={resetFilters}
+                            className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
+                          >
+                            Clear all filters
+                          </button>
                         )}
                       </div>
                     </td>
-                    <td className="p-4">
-                      <div className="flex flex-col">
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          {order.delivery?.firstName} {order.delivery?.lastName}
-                        </span>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">{order.contact?.email || order.customer?.email || order.delivery?.phone}</span>
-                      </div>
-                    </td>
-                    <td className="p-4 text-sm text-gray-500 dark:text-gray-400">
-                      {formatOrderDate(order.createdAt)}
-                    </td>
-                    <td className="p-4 text-sm font-semibold text-gray-900 dark:text-white">
-                      {order.totals?.total?.toLocaleString()} EGP
-                    </td>
-                    <td className="p-4 text-center">
-                      <StatusBadge status={order.status} />
-                    </td>
                   </tr>
-                ))
+                ) : (
+                  paginatedOrders.map((order, idx) => (
+                    <tr
+                      key={order.id}
+                      onClick={() => setSelectedOrder(order)}
+                      className={`group hover:bg-gray-50/80 cursor-pointer transition-colors dark:hover:bg-gray-800 ${
+                        (order.status === 'cancelled' || order.status === 'payment_rejected') ? 'opacity-60 bg-gray-50/30' : ''
+                      }`}
+                    >
+                      <td className="p-4 text-xs font-medium text-gray-400">
+                        {startIndex + idx + 1}
+                      </td>
+
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-gray-900 dark:text-white text-sm">
+                            #{order.id.slice(0, 6).toUpperCase()}
+                          </span>
+                          {order.isManual && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
+                              Manual
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="p-4">
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium text-gray-900 dark:text-white">
+                            {order.delivery?.firstName} {order.delivery?.lastName}
+                          </span>
+                          <span className="text-xs text-gray-500 dark:text-gray-400">
+                            {order.contact?.email || order.customer?.email || order.delivery?.phone}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="p-4 text-sm text-gray-500 dark:text-gray-400">
+                        {formatOrderDate(order.createdAt)}
+                      </td>
+
+                      <td className="p-4 text-xs">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium text-gray-700 dark:text-gray-300">
+                            {order.payment?.method === "online" ? "💳 Instapay" : "💵 Cash on Delivery"}
+                          </span>
+                          <span className="text-[11px] text-gray-400">
+                            {order.payment?.fullyPaid ? (
+                              <span className="text-emerald-600 font-semibold">✓ Fully Paid</span>
+                            ) : order.payment?.paid ? (
+                              <span className="text-blue-600 font-semibold">✓ Deposit Paid</span>
+                            ) : (
+                              <span className="text-amber-600">Pending Deposit</span>
+                            )}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="p-4 text-sm font-semibold text-gray-900 dark:text-white">
+                        {order.totals?.total?.toLocaleString()} EGP
+                      </td>
+
+                      <td className="p-4 text-center">
+                        <StatusBadge status={order.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* PAGINATION BAR (15 ORDERS PER PAGE) */}
+          <div className="px-6 py-4 border-t border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-gray-50/50 dark:bg-gray-800/40">
+            {/* ORDER COUNT DISPLAY */}
+            <div className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 font-medium">
+              {totalOrders === 0 ? (
+                <span>Showing 0 orders</span>
+              ) : (
+                <span>
+                  Showing <strong className="text-gray-900 dark:text-white font-semibold">{startIndex + 1}</strong> to{" "}
+                  <strong className="text-gray-900 dark:text-white font-semibold">{endIndex}</strong> of{" "}
+                  <strong className="text-gray-900 dark:text-white font-semibold">{totalOrders}</strong>{" "}
+                  {totalOrders === 1 ? "order" : "orders"}
+                  <span className="text-gray-400 ml-1.5">(15 per page)</span>
+                  {hasActiveFilters && totalOrders !== (snapshot?.docs?.length || 0) && (
+                    <span className="text-gray-400 ml-1">· {snapshot?.docs?.length || 0} total</span>
+                  )}
+                </span>
               )}
-            </tbody>
-          </table>
+            </div>
+
+            {/* PAGINATION BUTTONS */}
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={ordersLoading || safePage === 1}
+                className="px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                title="Previous Page"
+              >
+                Previous
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1">
+                {pageNumbers.map((p, idx) =>
+                  p === "..." ? (
+                    <span key={`ellipsis-${idx}`} className="px-2 text-xs text-gray-400">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={`page-${p}`}
+                      onClick={() => setCurrentPage(p)}
+                      className={`w-8 h-8 rounded-lg text-xs font-semibold transition-colors ${
+                        safePage === p
+                          ? "bg-black text-white dark:bg-white dark:text-black shadow-sm"
+                          : "border border-gray-200 dark:border-gray-700 hover:bg-white dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <span className="sm:hidden text-xs text-gray-500 font-medium px-2">
+                {safePage} / {totalPages}
+              </span>
+
+              <button
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={ordersLoading || safePage >= totalPages}
+                className="px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                title="Next Page"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -444,69 +1010,36 @@ function OrdersContent() {
           confirmTotalCollected={confirmTotalCollected}
           deleteOrder={deleteOrder}
           openReturnModal={openReturnModal}
+          isActionProcessing={isActionProcessing}
+          activeAction={activeAction}
+        />
+      )}
+      {/* CANCEL CONFIRMATION MODAL */}
+      {cancelModalData && (
+        <CancelConfirmationModal
+          data={cancelModalData}
+          onConfirm={handleConfirmCancel}
+          onDismiss={handleDismissCancel}
+          onReasonChange={(reason) =>
+            setCancelModalData((prev) => (prev ? { ...prev, reason } : prev))
+          }
         />
       )}
       {/* PARTIAL RETURN MODAL */}
       {showReturnModal && selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Partial Return</h2>
-              <button onClick={() => setShowReturnModal(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            
-            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
-              <p className="text-sm text-gray-500 mb-4">
-                Select the quantity of each item to return. Stock will be restored automatically.
-              </p>
-              {(selectedOrder.items || []).map((item, i) => {
-                const currentReturned = item.returnedQty || 0;
-                const maxReturnable = item.qty - currentReturned;
-                return (
-                  <div key={i} className="flex items-center justify-between gap-4 p-3 border border-gray-100 dark:border-gray-800 rounded-xl">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{item.title}</p>
-                      <p className="text-xs text-gray-400 mt-1">
-                        Ordered: {item.qty} | Returned so far: {currentReturned}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-bold text-gray-500">Return:</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max={maxReturnable}
-                        value={returnQtys[item.variantId] ?? 0}
-                        onChange={(e) => {
-                          const val = Math.min(maxReturnable, Math.max(0, parseInt(e.target.value) || 0));
-                          setReturnQtys(prev => ({ ...prev, [item.variantId]: val }));
-                        }}
-                        className="w-16 px-2 py-1 border border-gray-200 dark:border-gray-700 rounded text-center text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 dark:bg-gray-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="p-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3">
-              <button
-                onClick={() => setShowReturnModal(false)}
-                className="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={submitPartialReturn}
-                className="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shadow-sm"
-              >
-                Process Return
-              </button>
-            </div>
-          </div>
-        </div>
+        <PartialReturnModal
+          order={selectedOrder}
+          returnQtys={returnQtys}
+          onQtyChange={(variantId, qty) =>
+            setReturnQtys((prev) => ({ ...prev, [variantId]: qty }))
+          }
+          onDismiss={() => {
+            if (!isActionProcessing) setShowReturnModal(false);
+          }}
+          onSubmit={submitPartialReturn}
+          isActionProcessing={isActionProcessing}
+          activeAction={activeAction}
+        />
       )}
     </main>
   );
@@ -529,7 +1062,7 @@ function StatusBadge({ status }) {
   );
 }
 
-function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected, deleteOrder, openReturnModal }) {
+function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confirmTotalCollected, deleteOrder, openReturnModal, isActionProcessing, activeAction }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [processingVerdict, setProcessingVerdict] = useState(false);
 
@@ -659,56 +1192,128 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Quick actions</h3>
                 <div className="flex flex-wrap gap-3">
                   <button
-                    onClick={() => updateStatus(order, "confirmed")}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateStatus(order, "confirmed");
+                    }}
                     disabled={
                       order.status !== "pending" ||
-                      (!order.payment?.paid && !order.isManual && order.payment?.method !== "cash")
+                      (!order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod") ||
+                      isActionProcessing
                     }
-                    className={`px-4 py-2 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] ${
-                      !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.status === "pending"
+                    className={`px-4 py-2 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] flex items-center justify-center ${
+                      !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod" && order.status === "pending"
                         ? "bg-gray-400"
                         : "bg-black dark:bg-indigo-600 dark:hover:bg-indigo-700"
                     }`}
                   >
-                    {!order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.status === "pending"
-                      ? "Verify Deposit First"
-                      : "Confirm Order"}
+                    {activeAction === "confirmed" ? (
+                      <span className="flex items-center gap-1.5">
+                        <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                        Confirming...
+                      </span>
+                    ) : !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod" && order.status === "pending" ? (
+                      "Verify Deposit First"
+                    ) : (
+                      "Confirm Order"
+                    )}
                   </button>
                   <button
-                    onClick={() => updateStatus(order, "shipped")}
-                    disabled={order.status !== "confirmed"}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px]"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateStatus(order, "shipped");
+                    }}
+                    disabled={order.status !== "confirmed" || isActionProcessing}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] flex items-center justify-center"
                   >
-                    Mark Shipped
+                    {activeAction === "shipped" ? (
+                      <span className="flex items-center gap-1.5">
+                        <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                        Shipping...
+                      </span>
+                    ) : (
+                      "Mark Shipped"
+                    )}
                   </button>
                   <button
-                    onClick={() => updateStatus(order, "delivered")}
-                    disabled={order.status !== "shipped"}
-                    className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer h-10 min-w-[120px]"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateStatus(order, "delivered");
+                    }}
+                    disabled={order.status !== "shipped" || isActionProcessing}
+                    className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer h-10 min-w-[120px] flex items-center justify-center"
                   >
-                    Mark Delivered
+                    {activeAction === "delivered" ? (
+                      <span className="flex items-center gap-1.5">
+                        <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                        Delivering...
+                      </span>
+                    ) : (
+                      "Mark Delivered"
+                    )}
                   </button>
                   {order.status === "delivered" && !order.payment?.fullyPaid && (
                     <button
-                      onClick={() => confirmTotalCollected(order)}
-                      className="px-4 py-2 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition-colors h-10 min-w-[120px] shadow-sm animate-pulse"
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        confirmTotalCollected(order);
+                      }}
+                      disabled={isActionProcessing}
+                      className="px-4 py-2 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] shadow-sm flex items-center justify-center"
                     >
-                      💰 Confirm Total Collected
+                      {activeAction === "collecting" ? (
+                        <span className="flex items-center gap-1.5">
+                          <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                          Saving...
+                        </span>
+                      ) : (
+                        "💰 Confirm Total Collected"
+                      )}
                     </button>
                   )}
                   <button
-                    onClick={() => updateStatus(order, "cancelled")}
-                    disabled={order.status === "cancelled" || order.status === "delivered"}
-                    className="px-4 py-2 border border-rose-200 text-rose-600 rounded-lg text-xs font-bold hover:bg-rose-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-900/20"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateStatus(order, "cancelled");
+                    }}
+                    disabled={
+                      !["pending", "confirmed"].includes(order.status) ||
+                      isActionProcessing
+                    }
+                    className="px-4 py-2 border border-rose-200 text-rose-600 rounded-lg text-xs font-bold hover:bg-rose-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] flex items-center justify-center dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-900/20"
                   >
-                    Cancel Order
+                    {activeAction === "cancelled" ? (
+                      <span className="flex items-center gap-1.5">
+                        <svg className="animate-spin h-3.5 w-3.5 text-rose-600" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                        Cancelling...
+                      </span>
+                    ) : (
+                      "Cancel Order"
+                    )}
                   </button>
                   {(order.status === "delivered" || order.status === "shipped") && (
                     <button
-                      onClick={openReturnModal}
-                      className="px-4 py-2 bg-rose-100 text-rose-700 rounded-lg text-xs font-bold hover:bg-rose-200 transition-colors cursor-pointer h-10 min-w-[120px] dark:bg-rose-900/30 dark:text-rose-400"
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openReturnModal();
+                      }}
+                      disabled={isActionProcessing}
+                      className="px-4 py-2 bg-rose-100 text-rose-700 rounded-lg text-xs font-bold hover:bg-rose-200 transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] flex items-center justify-center dark:bg-rose-900/30 dark:text-rose-400"
                     >
-                      Partial Return
+                      {activeAction === "returning" ? (
+                        <span className="flex items-center gap-1.5">
+                          <svg className="animate-spin h-3.5 w-3.5 text-rose-700" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                          Returning...
+                        </span>
+                      ) : (
+                        "Partial Return"
+                      )}
                     </button>
                   )}
                 </div>
@@ -722,10 +1327,10 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 {(order.items || []).map((item, i) => (
                   <div key={i} className={`p-4 flex items-center gap-4 bg-white hover:bg-gray-50/50 transition-colors dark:bg-[#1a1b23] dark:hover:bg-gray-800 ${isCancelled ? 'opacity-70' : ''}`}>
                     <div className="relative w-14 h-14 bg-gray-50 rounded-xl flex-shrink-0 overflow-hidden border border-gray-100 dark:bg-gray-800 dark:border-gray-700">
-                      {item.image || (item.images && item.images[0]) ? (
+                      {item.image || item.productImage || (item.images && item.images[0]) ? (
                         <Image
-                          src={item.image || item.images[0]}
-                          alt={item.title}
+                          src={item.image || item.productImage || item.images[0]}
+                          alt={item.title || item.productName || "Product"}
                           fill
                           className="object-cover"
                           sizes="56px"
@@ -738,7 +1343,9 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-bold text-gray-900 truncate dark:text-white ${isCancelled ? 'line-through decoration-rose-500/50' : ''}`}>{item.title}</p>
+                      <p className={`text-sm font-bold text-gray-900 truncate dark:text-white ${isCancelled ? 'line-through decoration-rose-500/50' : ''}`}>
+                        {item.title || item.productName || "Product"}
+                      </p>
                       <div className="flex flex-wrap gap-1.5 mt-1">
                         {(item.color || item.size) ? (
                           <>
@@ -754,7 +1361,16 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                             )}
                           </>
                         ) : (
-                          item.variant && <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">{item.variant}</p>
+                          (item.variant || item.variantName) && (
+                            <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                              {item.variant || item.variantName}
+                            </p>
+                          )
+                        )}
+                        {item.sku && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            SKU: {item.sku}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -872,7 +1488,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                     <div className="flex flex-col gap-2">
                       <button
                         onClick={() => handlePaymentVerdict(true)}
-                        disabled={processingVerdict || (isOnline && !hasScreenshot && !order.isManual)}
+                        disabled={processingVerdict || isActionProcessing || (isOnline && !hasScreenshot && !order.isManual)}
                         className="w-full mt-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
                       >
                         {processingVerdict ? (
@@ -890,7 +1506,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                       
                       <button
                         onClick={() => handlePaymentVerdict(false)}
-                        disabled={processingVerdict}
+                        disabled={processingVerdict || isActionProcessing}
                         className="w-full py-2.5 border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-sm font-bold transition-colors shadow-sm dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-900/20"
                       >
                         ❌ Reject Payment
@@ -913,9 +1529,10 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
         <div className="p-6 bg-gray-50/50 border-t border-gray-100 flex justify-between items-center dark:bg-gray-800/50 dark:border-gray-700">
           <button
             onClick={() => deleteOrder(order.id)}
-            className="text-xs font-bold text-rose-500 hover:text-rose-600 px-4 py-2 border border-rose-100 rounded-xl hover:bg-rose-50 transition-all dark:border-rose-900/30 dark:hover:bg-rose-900/20"
+            disabled={isActionProcessing}
+            className="text-xs font-bold text-rose-500 hover:text-rose-600 px-4 py-2 border border-rose-100 rounded-xl hover:bg-rose-50 transition-all disabled:opacity-30 disabled:cursor-not-allowed dark:border-rose-900/30 dark:hover:bg-rose-900/20"
           >
-            🗑️ Delete Permanently
+            {activeAction === 'deleting' ? "Deleting..." : "🗑️ Delete Permanently"}
           </button>
           <button
             onClick={onClose}
@@ -958,6 +1575,212 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function CancelConfirmationModal({ data, onConfirm, onDismiss, onReasonChange }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onDismiss]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+      onClick={onDismiss}
+    >
+      <div
+        className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-100 dark:border-gray-800 animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">⚠️</span>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">
+              Cancel Order #{data.order?.id?.slice(0, 6)?.toUpperCase()}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onDismiss}
+            disabled={data.isSubmitting}
+            className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors disabled:opacity-30"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-900/40 text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
+            Are you sure you want to cancel this order? This action will restore deducted inventory to stock and mark the order as cancelled.
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+              Cancellation Reason (Optional)
+            </label>
+            <textarea
+              rows={2}
+              value={data.reason || ""}
+              onChange={(e) => onReasonChange(e.target.value)}
+              placeholder="e.g. Customer requested cancellation / unreachable phone..."
+              disabled={data.isSubmitting}
+              className="w-full text-xs p-3 border border-gray-200 dark:border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 dark:bg-gray-800 dark:text-white resize-none"
+            />
+          </div>
+        </div>
+
+        <div className="p-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onDismiss}
+            disabled={data.isSubmitting}
+            className="px-4 py-2 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl transition-colors disabled:opacity-40"
+          >
+            No, Keep Order
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={data.isSubmitting}
+            className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            {data.isSubmitting ? (
+              <>
+                <svg className="animate-spin -ml-1 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Cancelling...
+              </>
+            ) : (
+              "Yes, Cancel Order"
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PartialReturnModal({
+  order,
+  returnQtys,
+  onQtyChange,
+  onDismiss,
+  onSubmit,
+  isActionProcessing,
+  activeAction,
+}) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && !isActionProcessing) {
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onDismiss, isActionProcessing]);
+
+  const hasPositiveReturns = Object.values(returnQtys || {}).some((q) => Number(q) > 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+      onClick={() => {
+        if (!isActionProcessing) onDismiss();
+      }}
+    >
+      <div
+        className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white">Partial Return</h2>
+          <button
+            type="button"
+            onClick={onDismiss}
+            disabled={isActionProcessing}
+            className="text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-30"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+          <p className="text-sm text-gray-500 mb-4">
+            Select the quantity of each item to return. Stock will be restored automatically.
+          </p>
+          {(order.items || []).map((item, i) => {
+            const currentReturned = item.returnedQty || 0;
+            const maxReturnable = Math.max(0, item.qty - currentReturned);
+            return (
+              <div key={item.variantId || i} className="flex items-center justify-between gap-4 p-3 border border-gray-100 dark:border-gray-800 rounded-xl">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{item.title || item.productName || "Product"}</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Ordered: {item.qty} | Returned: {currentReturned} | Max: {maxReturnable}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold text-gray-500">Return:</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={maxReturnable}
+                    disabled={isActionProcessing || maxReturnable === 0}
+                    value={returnQtys[item.variantId] ?? 0}
+                    onChange={(e) => {
+                      const val = Math.min(maxReturnable, Math.max(0, parseInt(e.target.value, 10) || 0));
+                      onQtyChange(item.variantId, val);
+                    }}
+                    className="w-16 px-2 py-1 border border-gray-200 dark:border-gray-700 rounded text-center text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 dark:bg-gray-800 dark:text-white disabled:opacity-50"
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="p-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onDismiss}
+            disabled={isActionProcessing}
+            className="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors disabled:opacity-40"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={isActionProcessing || !hasPositiveReturns}
+            className="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            {activeAction === "returning" ? (
+              <>
+                <svg className="animate-spin -ml-1 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Processing Return...
+              </>
+            ) : (
+              "Process Return"
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

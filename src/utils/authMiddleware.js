@@ -13,6 +13,10 @@ export async function verifyAuth(request, allowedRoles = ['admin', 'worker']) {
     return { uid: decoded.uid, email: decoded.email || '', name: profile.name || decoded.name || '', role: profile.role };
   } catch (error) {
     console.error('Authentication failed:', error.code || 'verification-error');
-    return NextResponse.json({ error: 'Authentication failed' }, { status: 401 });
+    const isExpired = error.code === 'auth/id-token-expired';
+    return NextResponse.json({
+      error: isExpired ? 'Unauthorized: Token expired' : 'Authentication failed',
+      code: error.code?.startsWith('auth/') ? error.code : 'auth/invalid-token',
+    }, { status: 401 });
   }
 }

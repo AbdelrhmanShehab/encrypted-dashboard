@@ -41,21 +41,36 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: 'Cost price cannot be negative' }, { status: 400 });
     }
 
-    // 3. Validate variants and calculate totalStock (if variants provided)
+    // 3. Validate variants and calculate totalStock (only if variants are explicitly provided)
+    let cleanedVariants = undefined;
     let totalStock = undefined;
+
     if (variants !== undefined) {
-      if (!Array.isArray(variants)) {
-         return NextResponse.json({ error: 'Variants must be an array' }, { status: 400 });
+      if (!Array.isArray(variants) || variants.length === 0) {
+        return NextResponse.json({ error: 'At least one variant is required when updating inventory' }, { status: 400 });
       }
+      cleanedVariants = [];
       totalStock = 0;
       for (const variant of variants) {
         if (!variant.color || !variant.size) {
-           return NextResponse.json({ error: 'Variant must have color and size' }, { status: 400 });
+          return NextResponse.json({ error: 'Variant must have color and size' }, { status: 400 });
         }
-        if (variant.stock !== undefined && Number(variant.stock) < 0) {
-           return NextResponse.json({ error: 'Variant stock cannot be negative' }, { status: 400 });
+        const parsedStock = parseInt(variant.stock);
+        if (isNaN(parsedStock) || parsedStock < 0) {
+          return NextResponse.json({ error: 'Variant stock cannot be negative or invalid' }, { status: 400 });
         }
-        totalStock += Number(variant.stock) || 0;
+        const colorClean = String(variant.color).trim();
+        const sizeClean = String(variant.size).trim();
+        const vid = variant.id || `${colorClean}-${sizeClean}`.toLowerCase().replace(/\s/g, "");
+
+        cleanedVariants.push({
+          ...variant,
+          color: colorClean,
+          size: sizeClean,
+          id: vid,
+          stock: parsedStock,
+        });
+        totalStock += parsedStock;
       }
     }
 
@@ -80,9 +95,27 @@ export async function PATCH(request, { params }) {
     }
     if (price !== undefined) finalUpdates.price = Number(price);
     if (cost !== undefined) finalUpdates.cost = Number(cost);
-    if (totalStock !== undefined) finalUpdates.totalStock = totalStock;
 
-    await productRef.update(finalUpdates);
+    if (cleanedVariants !== undefined) {
+      finalUpdates.variants = cleanedVariants;
+      finalUpdates.totalStock = totalStock;
+    } else {
+      // Ensure we do NOT overwrite variants or totalStock when only metadata is updated
+      delete finalUpdates.variants;
+      delete finalUpdates.totalStock;
+    }
+
+    if (cleanedVariants !== undefined) {
+      await db.runTransaction(async (transaction) => {
+        const pSnap = await transaction.get(productRef);
+        if (!pSnap.exists) {
+          throw new Error('Product not found');
+        }
+        transaction.update(productRef, finalUpdates);
+      });
+    } else {
+      await productRef.update(finalUpdates);
+    }
 
     // Logging
     if (authUser) {
@@ -122,19 +155,22 @@ export async function DELETE(request, { params }) {
 
     const db = getAdminDb();
     const productRef = db.collection('products').doc(productId);
+    const productSnap = await productRef.get();
     
-    // Soft delete (archive)
-    await productRef.update({ 
-      isArchived: true, 
-      status: 'archived',
-      archivedAt: new Date() 
-    });
+    if (!productSnap.exists) {
+      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+
+    const productData = productSnap.data();
+
+    // Permanent delete: permanently delete the document from products collection
+    await productRef.delete();
 
     if (authUser) {
       try {
         await db.collection('activity_logs').add({
-          action: 'Archived Product',
-          details: `Archived product ${productId}`,
+          action: 'Deleted Product',
+          details: `Permanently deleted product "${productData?.title || productId}" (${productId})`,
           user: {
             uid: authUser.uid,
             email: authUser.email,
@@ -147,9 +183,9 @@ export async function DELETE(request, { params }) {
       }
     }
 
-    return NextResponse.json({ message: 'Product archived successfully' });
+    return NextResponse.json({ message: 'Product permanently deleted successfully' });
   } catch (error) {
     console.error('❌ [API/Products] DELETE Error:', error);
-    return NextResponse.json({ error: 'Failed to archive product' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to delete product' }, { status: 500 });
   }
 }

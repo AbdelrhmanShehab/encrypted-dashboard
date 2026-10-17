@@ -182,25 +182,77 @@ export async function POST(request) {
 
         // Match variant
         let variantFound = false;
+        let matchedVariant = null;
         for (const v of variants) {
           if (v.id === it.variantId || (!it.variantId && variants.length === 1)) {
             variantFound = true;
+            matchedVariant = v;
             if ((v.stock || 0) < it.qty) {
               throw new Error(
-                `Insufficient stock for "${it.title}". Available: ${v.stock || 0}, requested: ${it.qty}`
+                `Insufficient stock for "${it.title}" (variant: ${v.color || ''} ${v.size || v.id}). Available: ${v.stock || 0}, requested: ${it.qty}`
               );
             }
             v.stock -= it.qty;
-            pData.totalStock = Math.max(0, (pData.totalStock || 0) - it.qty);
+            // Explicitly record the deducted variantId on the order item for future cancellation restoration
+            orderItems[i].variantId = v.id;
             break;
           }
         }
 
         if (!variantFound && variants.length > 0) {
-          // If variant wasn't found by ID, deduct from first variant or totalStock
-          const firstVariant = variants[0];
-          firstVariant.stock = Math.max(0, (firstVariant.stock || 0) - it.qty);
-          pData.totalStock = Math.max(0, (pData.totalStock || 0) - it.qty);
+          throw new Error(
+            `Variant "${it.variantId || 'unspecified'}" not found for catalog product "${it.title}". A valid variant must be explicitly selected.`
+          );
+        }
+
+        // Authoritatively snapshot catalog product fields
+        const catTitle = pData.title || it.title || 'Product';
+        const catColor = matchedVariant?.color || it.color || '';
+        const catSize = matchedVariant?.size || it.size || '';
+        const catVariant = matchedVariant?.name || [catColor, catSize].filter(Boolean).join(' / ') || matchedVariant?.id || '';
+        const catSku = matchedVariant?.sku || pData.sku || it.sku || '';
+        const catCategory = pData.category || it.category || '';
+        const catCost = matchedVariant?.cost != null && Number(matchedVariant.cost) > 0
+          ? Number(matchedVariant.cost)
+          : (Number(pData.cost) || Number(it.cost) || 0);
+        const catPrice = Number(it.price) || (matchedVariant?.price != null ? Number(matchedVariant.price) : Number(pData.price) || 0);
+        const catImage = matchedVariant?.image || (Array.isArray(pData.images) && pData.images[0]) || it.image || '';
+
+        orderItems[i].title = catTitle;
+        orderItems[i].productName = catTitle;
+        orderItems[i].color = catColor;
+        orderItems[i].size = catSize;
+        orderItems[i].variant = catVariant;
+        orderItems[i].sku = catSku;
+        orderItems[i].category = catCategory;
+        orderItems[i].cost = catCost;
+        orderItems[i].price = catPrice;
+        orderItems[i].image = catImage;
+        orderItems[i].productImage = catImage;
+        orderItems[i].qty = Number(it.qty) || 1;
+        orderItems[i].quantity = orderItems[i].qty;
+        orderItems[i].returnedQty = 0;
+      }
+
+      // Standardize non-catalog custom items
+      for (let i = 0; i < orderItems.length; i++) {
+        const it = orderItems[i];
+        if (!it.productId || it.productId.startsWith('manual_')) {
+          const customTitle = it.title || 'Custom Item';
+          orderItems[i].title = customTitle;
+          orderItems[i].productName = customTitle;
+          orderItems[i].image = it.image || '';
+          orderItems[i].productImage = it.image || '';
+          orderItems[i].color = it.color || '';
+          orderItems[i].size = it.size || '';
+          orderItems[i].variant = [it.color, it.size].filter(Boolean).join(' / ') || 'Custom';
+          orderItems[i].sku = it.sku || '';
+          orderItems[i].category = it.category || 'Custom';
+          orderItems[i].cost = Number(it.cost) || 0;
+          orderItems[i].price = Number(it.price) || 0;
+          orderItems[i].qty = Number(it.qty) || 1;
+          orderItems[i].quantity = orderItems[i].qty;
+          orderItems[i].returnedQty = 0;
         }
       }
 
