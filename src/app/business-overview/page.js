@@ -430,9 +430,6 @@ function BusinessOverviewContent() {
     });
   };
 
-  const handleExportPDF = () => {
-    window.print();
-  };
 
   return (
     <main className="min-h-screen bg-[#f8fafc] dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 p-4 md:p-8 transition-colors">

@@ -1,46 +1,18 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '../firebaseAdmin';
 
-/**
- * Extracts and verifies the Firebase ID Token from the Authorization header.
- * @param {Request} request 
- * @returns {Promise<{ uid: string, email?: string, name?: string, role?: string } | NextResponse>} Returns the decoded user object, or a NextResponse error.
- */
-export async function verifyAuth(request) {
-  const authHeader = request.headers.get('Authorization');
-  
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return NextResponse.json({ error: 'Missing or invalid Authorization header' }, { status: 401 });
-  }
-
-  const token = authHeader.split('Bearer ')[1];
-
+// Always read authoritative roles so demotions take effect immediately.
+export async function verifyAuth(request, allowedRoles = ['admin', 'worker']) {
+  const header = request.headers.get('Authorization');
+  if (!header?.startsWith('Bearer ') || !header.slice(7).trim()) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   try {
-    const auth = getAdminAuth();
-    const decodedToken = await auth.verifyIdToken(token);
-    
-    let role = decodedToken.role;
-    if (!role) {
-      try {
-        const db = getAdminDb();
-        const userDoc = await db.collection('users').doc(decodedToken.uid).get();
-        if (userDoc.exists) {
-          role = userDoc.data().role;
-        }
-      } catch (err) {
-        console.error('Error fetching role from Firestore in verifyAuth', err);
-      }
-    }
-    
-    return {
-      uid: decodedToken.uid,
-      email: decodedToken.email,
-      name: decodedToken.name || decodedToken.email?.split('@')[0],
-      role: role || 'user', // Defaults to 'user' if not found
-      raw: decodedToken
-    };
+    const decoded = await getAdminAuth().verifyIdToken(header.slice(7).trim(), true);
+    const snapshot = await getAdminDb().collection('users').doc(decoded.uid).get();
+    const profile = snapshot.exists ? snapshot.data() : null;
+    if (!profile || profile.status === 'inactive' || !allowedRoles.includes(profile.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return { uid: decoded.uid, email: decoded.email || '', name: profile.name || decoded.name || '', role: profile.role };
   } catch (error) {
-    console.error('❌ [Auth Middleware] Token verification failed:', error.message);
-    return NextResponse.json({ error: 'Unauthorized: Invalid token' }, { status: 401 });
+    console.error('Authentication failed:', error.code || 'verification-error');
+    return NextResponse.json({ error: 'Authentication failed' }, { status: 401 });
   }
 }

@@ -7,7 +7,7 @@ function generateSlug(name) {
 }
 
 export async function POST(request) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {

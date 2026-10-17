@@ -3,7 +3,7 @@ import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
 
 export async function PATCH(request, { params }) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {
@@ -110,7 +110,7 @@ export async function PATCH(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {

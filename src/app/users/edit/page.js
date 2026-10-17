@@ -2,16 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { db } from "../../../firebaseConfig";
-import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { useUser } from "../../../context/UserContext";
 import { useAuth } from "../../../context/AuthContext";
-import { logActivity } from "../../../utils/logger";
 import RoleGuard from "../../../components/RoleGuard";
 
 export default function EditUserPage() {
     return (
-        <RoleGuard allowedRoles={["admin", "worker"]}>
+        <RoleGuard allowedRoles={["admin"]}>
             <EditUserContent />
         </RoleGuard>
     );
@@ -57,26 +54,19 @@ function EditUserContent() {
 
         try {
             setLoading(true);
-            const userRef = doc(db, "users", selectedUser.id);
-
-            await updateDoc(userRef, {
-                name: form.name,
-                role: form.role,
-                status: form.status,
-                updatedAt: serverTimestamp(),
+            const token = await currentAdmin.getIdToken();
+            const response = await fetch('/api/users', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ uid: selectedUser.id, ...form }),
             });
-
-            await logActivity(
-                "Updated User",
-                `Modified user ${selectedUser.email}: Name to '${form.name}', Role to '${form.role}', Status to '${form.status}'`,
-                currentAdmin
-            );
-
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Failed to update user');
             setSuccess("User updated successfully!");
             setTimeout(() => router.push("/users"), 1500);
         } catch (err) {
             console.error("Error updating user:", err);
-            setError("Failed to update user.");
+            setError(err.message || "Failed to update user.");
         } finally {
             setLoading(false);
         }

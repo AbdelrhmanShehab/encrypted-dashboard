@@ -4,7 +4,7 @@ import { verifyAuth } from '../../../../utils/authMiddleware';
 import { validateManualOrderPayload } from '../../../../utils/businessOverviewUtils';
 
 export async function POST(request) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {

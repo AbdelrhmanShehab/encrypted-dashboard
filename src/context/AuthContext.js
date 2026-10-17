@@ -21,7 +21,7 @@ export const AuthProvider = ({ children }) => {
         try {
           const userDoc = await getDoc(doc(db, "users", currentUser.uid));
           if (userDoc.exists()) {
-            setRole(userDoc.data().role || "editor");
+            setRole(userDoc.data().status === "inactive" ? "inactive" : userDoc.data().role || "editor");
           } else {
             setRole("editor"); // Default role
           }

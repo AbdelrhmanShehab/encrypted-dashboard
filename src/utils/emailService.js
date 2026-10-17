@@ -256,8 +256,7 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
   const { gmailUser } = getEnvVars();
   const transporter = createTransporter();
   if (!transporter) {
-    console.error("❌ [EmailService] Aborting special offer email: No transporter.");
-    return;
+    throw new Error('Email transport is not configured');
   }
 
   try {

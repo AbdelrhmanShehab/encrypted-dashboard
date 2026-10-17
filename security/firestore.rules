@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'worker'];
+    }
+    function admin() {
+      return staff() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /users/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      // All creation, role/status updates and deletion use the admin-only API.
+      allow write: if false;
+    }
+    match /expenses/{id} { allow read: if admin(); allow write: if false; }
+    match /settings/{id} {
+      allow read: if id == 'website' || admin();
+      allow write: if id == 'website' && admin();
+    }
+    match /orders/{id} { allow read: if staff(); allow write: if false; }
+    match /activity_logs/{id} {
+      allow read: if admin();
+      allow create: if staff() && request.resource.data.user.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /_rateLimits/{id} { allow read, write: if false; }
+    // Merge the rules for other storefront collections from the audited live rules.
+    // This file is a restricted baseline; unknown collections are denied.
+  }
+}

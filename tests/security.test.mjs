@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SourceTextModule, SyntheticModule } from 'node:vm';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+class NextResponse extends Response {
+  static json(body, options) { return new NextResponse(JSON.stringify(body), options); }
+}
+async function harness({ role = 'admin', status = 'active', missing = false, revoked = false } = {}) {
+  const calls = { writes: 0, emails: 0, pages: [], deleted: [], authCreates: 0 };
+  const states = new Map();
+  const auth = {
+    async verifyIdToken(token, checkRevoked) { assert.equal(checkRevoked, true); if (revoked) throw { code: 'auth/id-token-revoked' }; return { uid: 'actor', email: 'admin@example.com', role: 'admin' }; },
+    async listUsers(size, token) { calls.pages.push(token); return token ? { users: [{ uid: 'valid-second-page' }] } : { users: [{ uid: 'actor' }], pageToken: 'second' }; },
+    async getUser(uid) { if (uid === 'orphan') throw { code: 'auth/user-not-found' }; return { uid }; },
+    async createUser() { calls.authCreates++; return { uid: 'new-user', email: 'new@example.com' }; },
+    async deleteUser(uid) { calls.deleted.push(uid); },
+    async updateUser() {}, async revokeRefreshTokens() {},
+  };
+  const profile = { exists: !missing, data: () => ({ role, status }) };
+  const doc = (collection, id) => ({
+    id,
+    async get() {
+      if (collection === 'users') return id === 'actor' ? profile : { exists: true, data: () => ({}), updateTime: 'version' };
+      if (collection === 'products') return { exists: true, data: () => ({ price: 100, title: '<b>Product</b>' }) };
+      if (collection === 'leads') return { exists: true, data: () => ({ email: 'buyer@example.com', productId: 'product' }) };
+      return { exists: states.has(id), data: () => states.get(id) };
+    },
+    async create() { calls.writes++; }, async update() { calls.writes++; }, async delete() { calls.writes++; },
+  });
+  const users = ['actor', 'valid-second-page', 'orphan'].map(id => ({ id, data: () => ({ role: 'editor' }) }));
+  const db = {
+    collection(name) {
+      return {
+        doc: id => doc(name, id),
+        async add() { calls.writes++; },
+        async get() { return { docs: users }; },
+        orderBy() { return { limit() { return { async get() { return { docs: users, size: users.length }; } }; } }; },
+      };
+    },
+    batch() { return { delete(ref, precondition) { assert.equal(precondition.lastUpdateTime, 'version'); calls.deleted.push(ref.id); }, async commit() { calls.writes++; } }; },
+    async runTransaction(callback) {
+      return callback({ get: ref => ref.get(), set(ref, value) { states.set(ref.id, value); calls.writes++; } });
+    },
+  };
+  const modules = new Map();
+  async function synthetic(key, exports) {
+    if (!modules.has(key)) { const module = new SyntheticModule(Object.keys(exports), function() { for (const [key, value] of Object.entries(exports)) this.setExport(key, value); }); modules.set(key, module); }
+    return modules.get(key);
+  }
+  async function load(file) {
+    if (modules.has(file)) return modules.get(file);
+    const module = new SourceTextModule(await readFile(file, 'utf8'), { identifier: file });
+    modules.set(file, module);
+    await module.link(async (specifier, parent) => {
+      if (specifier === 'next/server') return synthetic('next', { NextResponse });
+      if (specifier === 'node:crypto') return synthetic('crypto', { createHash });
+      if (specifier.endsWith('firebaseAdmin')) return synthetic('admin', { getAdminAuth: () => auth, getAdminDb: () => db });
+      if (specifier.endsWith('emailService')) return synthetic('email', { sendSpecialOfferEmail: async payload => { calls.emails++; calls.emailPayload = payload; }, sendOrderConfirmationEmail() {}, sendOrderStatusUpdateEmail() {}, sendPaymentConfirmationEmail() {} });
+      return load(path.resolve(path.dirname(parent.identifier), specifier + (path.extname(specifier) ? '' : '.js')));
+    });
+    return module;
+  }
+  return {
+    calls,
+    async route(relative) { const module = await load(path.resolve('src/app/api', relative, 'route.js')); await module.evaluate(); return module.namespace; },
+    async guard() { const module = await load(path.resolve('src/utils/authMiddleware.js')); await module.evaluate(); return module.namespace.verifyAuth; },
+  };
+}
+const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
+const policies = [
+  ['users', 'GET', true], ['users', 'POST', true], ['users', 'PATCH', true], ['users', 'DELETE', true],
+  ['users/cleanup', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
+  ['finance/balances', 'GET', true], ['finance/balances', 'POST', true],
+  ['products', 'POST', false], ['products/[id]', 'PATCH', false], ['products/[id]', 'DELETE', false],
+  ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
+  ['orders', 'PATCH', false], ['orders', 'DELETE', false], ['orders/manual', 'POST', false], ['leads/send-offer', 'POST', false],
+];
+for (const [route, method, adminOnly] of policies) {
+  test(`${method} ${route}: rejects anonymous and customers before side effects`, async () => {
+    for (const [role, authenticated, expected] of [['admin', false, 401], ['editor', true, 403], ...(adminOnly ? [['worker', true, 403]] : [])]) {
+      const h = await harness({ role });
+      const handler = (await h.route(route))[method];
+      const response = await handler(request(method, {}, authenticated), { params: Promise.resolve({ id: 'target' }) });
+      assert.equal(response.status, expected);
+      assert.equal(h.calls.writes, 0); assert.equal(h.calls.emails, 0); assert.equal(h.calls.authCreates, 0);
+    }
+  });
+}
+test('guard rejects missing profiles, inactive users and revoked tokens, ignores stale admin claims', async () => {
+  for (const options of [{ missing: true }, { status: 'inactive' }, { revoked: true }, { role: 'editor' }]) {
+    const h = await harness(options);
+    const result = await (await h.guard())(request());
+    assert.ok([401, 403].includes(result.status));
+  }
+  for (const role of ['admin', 'worker']) {
+    const h = await harness({ role });
+    assert.equal((await (await h.guard())(request())).role, role);
+  }
+});
+test('inspection is retired without database access', async () => {
+  const h = await harness();
+  assert.equal((await (await h.route('inspect')).GET()).status, 404);
+  assert.equal(h.calls.writes, 0);
+});
+test('cleanup preview fully paginates Auth and never deletes valid later-page users', async () => {
+  const h = await harness();
+  const response = await (await h.route('users/cleanup')).POST(request());
+  const body = await response.json();
+  assert.deepEqual(body.uids, ['orphan']); assert.equal(body.preview, true);
+  assert.deepEqual(h.calls.pages, [undefined, 'second']); assert.equal(h.calls.writes, 0);
+});
+test('cleanup deletes only explicitly reviewed orphan IDs with preconditions', async () => {
+  const h = await harness();
+  const response = await (await h.route('users/cleanup')).POST(request('POST', { preview: false, uids: ['orphan', 'valid-second-page'] }));
+  assert.equal(response.status, 200); assert.deepEqual(h.calls.deleted, ['orphan']);
+  const tooMany = await (await h.route('users/cleanup')).POST(request('POST', { preview: false, uids: Array(201).fill('orphan') }));
+  assert.equal(tooMany.status, 400);
+});
+test('user creation is admin server operation and validates roles', async () => {
+  const h = await harness(); const route = await h.route('users');
+  const invalid = await route.POST(request('POST', { name: 'New User', email: 'new@example.com', password: 'password123', role: 'superadmin' }));
+  assert.equal(invalid.status, 400); assert.equal(h.calls.authCreates, 0);
+  const valid = await route.POST(request('POST', { name: 'New User', email: 'new@example.com', password: 'password123', role: 'worker' }));
+  assert.equal(valid.status, 201); assert.equal(h.calls.authCreates, 1);
+  assert.equal((await route.PATCH(request('PATCH', { uid: 'actor', name: 'Admin', role: 'worker', status: 'active' }))).status, 400);
+});
+test('offer validation and shared recipient limiter prevent repeated email', async () => {
+  const h = await harness({ role: 'worker' }); const route = await h.route('leads/send-offer');
+  assert.equal((await route.POST(request('POST', { email: 'buyer@example.com', productId: 'product', discount: 101 }))).status, 400);
+  const body = { email: 'buyer@example.com', productId: 'product', discount: 10, newPrice: 0, productName: 'untrusted' };
+  assert.equal((await route.POST(request('POST', body))).status, 200);
+  assert.equal((await route.POST(request('POST', body))).status, 429);
+  assert.equal(h.calls.emails, 1);
+  assert.equal(h.calls.emailPayload.originalPrice, 100);
+  assert.equal(h.calls.emailPayload.newPrice, 90);
+  assert.equal(h.calls.emailPayload.productName, '&lt;b&gt;Product&lt;/b&gt;');
+});

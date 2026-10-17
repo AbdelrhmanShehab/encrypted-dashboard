@@ -1,0 +1,17 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function staff() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'active'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'worker'];
+    }
+    match /{folder}/{file} {
+      allow read: if folder in ['products', 'categories'];
+      allow create, update: if folder in ['products', 'categories'] && staff()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+      allow delete: if folder in ['products', 'categories'] && staff();
+    }
+  }
+}

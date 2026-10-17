@@ -3,7 +3,7 @@ import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
 
 export async function GET(request) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {
@@ -30,7 +30,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {

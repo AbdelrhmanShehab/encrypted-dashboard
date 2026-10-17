@@ -165,9 +165,10 @@ function OffersContent() {
                 const pPrice = Number(targetProduct?.price || 0);
                 const nPrice = Math.round(pPrice * (1 - (Number(discountPercentage) / 100)));
 
+                const token = await user.getIdToken();
                 const emailResponse = await fetch('/api/leads/send-offer', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                     body: JSON.stringify({
                         email: personalEmail,
                         productId: targetId,
@@ -180,7 +181,8 @@ function OffersContent() {
                 });
 
                 if (!emailResponse.ok) {
-                    console.error("Failed to send email API");
+                    const failure = await emailResponse.json();
+                    throw new Error(failure.error || 'Failed to send offer');
                 }
                 
                 await logActivity("Personal Offer Sent", `Sent ${discountPercentage}% off offer to ${personalEmail} via email.`, user);

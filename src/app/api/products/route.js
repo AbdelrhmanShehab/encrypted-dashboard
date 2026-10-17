@@ -3,7 +3,7 @@ import { getAdminDb } from '../../../firebaseAdmin';
 import { verifyAuth } from '../../../utils/authMiddleware';
 
 export async function POST(request) {
-  const authUser = await verifyAuth(request);
+  const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
 
   try {

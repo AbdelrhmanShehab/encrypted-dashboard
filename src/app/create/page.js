@@ -1,18 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { auth, db } from "../../firebaseConfig";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { useAuth } from "../../context/AuthContext";
-import { logActivity } from "../../utils/logger";
 import { getFirebaseError } from "../../utils/firebaseErrors";
 
 import RoleGuard from "../../components/RoleGuard";
 
 export default function CreateUserPage() {
   return (
-    <RoleGuard allowedRoles={["admin", "worker"]}>
+    <RoleGuard allowedRoles={["admin"]}>
       <CreateUserContent />
     </RoleGuard>
   );
@@ -45,29 +41,18 @@ function CreateUserContent() {
     try {
       setLoading(true);
 
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        form.email,
-        form.password,
-      );
-
-      await setDoc(doc(db, "users", userCredential.user.uid), {
-        name: form.name,
-        email: form.email,
-        role: form.role,
-        status: "active",
-        createdAt: serverTimestamp(),
+      const token = await currentAdmin.getIdToken();
+      const response = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(form),
       });
-
-      await logActivity("Created User", `Added new user: ${form.email} as ${form.role}`, currentAdmin);
-
-      setSuccess("User created successfully 🎉. You will be signed out now to maintain security.");
-      setForm({ name: "", email: "", password: "", role: "editor" });
-      setTimeout(() => {
-        window.location.href = "/login";
-      }, 2000);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Failed to create user');
+      setSuccess('User created successfully.');
+      setForm({ name: '', email: '', password: '', role: 'editor' });
     } catch (err) {
-      setError(getFirebaseError(err.code));
+      setError(err.message || getFirebaseError(err.code));
     } finally {
       setLoading(false);
     }
