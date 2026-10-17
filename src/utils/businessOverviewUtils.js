@@ -1,3 +1,6 @@
+import { overviewItem, overviewSales, roundMoney } from "./overviewFinance.js";
+import { customerKeyForOrder } from "./customerIdentity.js";
+import { overviewTimestamp, formatOverviewDate } from "./overviewDates.js";
 /**
  * businessOverviewUtils.js
  * Centralized business logic calculations for the Business Overview dashboard.
@@ -7,7 +10,9 @@
 /* ─── 1. ITEM METRICS CALCULATION ───────────────────────────────── */
 export function calculateItemMetrics(products = [], orders = []) {
   // Map of order items aggregated per productId
-  const productOrderStats = {};
+  const productOrderStats = Object.create(null);
+  const catalogue = new Map(products.map(product => [product.id, product]));
+  const historical = new Map();
 
   orders.forEach((order) => {
     const isCancelled = order.status === 'cancelled' || order.status === 'payment_rejected';
@@ -16,27 +21,38 @@ export function calculateItemMetrics(products = [], orders = []) {
 
     items.forEach((item) => {
       const pId = item.productId || item.title || 'unknown';
+      if (!catalogue.has(pId) && !historical.has(pId) && !isCancelled) historical.set(pId, { id: pId, title: item.title || 'Removed product', price: item.price, cost: item.cost, sku: item.sku, isHistorical: true });
       if (!productOrderStats[pId]) {
         productOrderStats[pId] = {
           orderedQty: 0,
           dispatchedQty: 0,
           refundedQty: 0,
           salesRevenue: 0,
+          profit: 0,
+          profitBreakdown: new Map(),
+          missingCostQty: 0,
           refundValue: 0,
           ordersCount: 0,
           orderList: [],
         };
       }
 
-      const qty = Number(item.qty) || 1;
-      const returnedQty = Number(item.returnedQty) || 0;
-      const price = Number(item.price) || 0;
+      const line = overviewItem(item, catalogue.get(pId));
+      const { qty, returned: returnedQty, price } = line;
 
       if (!isCancelled) {
         productOrderStats[pId].orderedQty += qty;
         productOrderStats[pId].refundedQty += returnedQty;
         const netQty = Math.max(0, qty - returnedQty);
         productOrderStats[pId].salesRevenue += netQty * price;
+        if (line.costKnown) {
+          productOrderStats[pId].profit += netQty * line.unitProfit;
+          const group = [price, line.cost].join(':');
+          const breakdown = productOrderStats[pId].profitBreakdown;
+          const previous = breakdown.get(group) || { qty: 0, price, cost: line.cost, unitProfit: line.unitProfit };
+          previous.qty += netQty;
+          breakdown.set(group, previous);
+        } else productOrderStats[pId].missingCostQty += netQty;
         productOrderStats[pId].refundValue += returnedQty * price;
         productOrderStats[pId].ordersCount += 1;
         productOrderStats[pId].orderList.push({
@@ -59,7 +75,7 @@ export function calculateItemMetrics(products = [], orders = []) {
   });
 
   // Calculate row per product
-  return products.map((product) => {
+  return [...products, ...historical.values()].map((product) => {
     const stats = productOrderStats[product.id] || {
       orderedQty: 0,
       dispatchedQty: 0,
@@ -89,9 +105,9 @@ export function calculateItemMetrics(products = [], orders = []) {
 
     // Profit formula: unit profit = price - cost
     // Profit = Total Sold * (Price - Cost)
-    const unitProfit = Math.max(0, price - cost);
-    const profit = Math.max(0, totalSold * (price - cost));
-    const total = totalSold * price;
+    const unitProfit = price - cost;
+    const profit = roundMoney(stats.profit || 0);
+    const total = roundMoney(stats.salesRevenue);
 
     return {
       id: product.id,
@@ -115,13 +131,16 @@ export function calculateItemMetrics(products = [], orders = []) {
       ordersCount: stats.ordersCount,
       orderList: stats.orderList,
       productRaw: product,
+      isHistorical: !!product.isHistorical,
+      missingCostQty: stats.missingCostQty || 0,
+      profitBreakdown: [...(stats.profitBreakdown?.values() || [])].filter(row => row.qty > 0).map(row => ({ ...row, total: roundMoney(row.qty * row.unitProfit) })),
     };
   });
 }
 
 /* ─── 2. CLIENT METRICS CALCULATION ─────────────────────────────── */
-export function calculateClientMetrics(orders = []) {
-  const clientMap = {};
+export function calculateClientMetrics(orders = [], productCostMap = {}) {
+  const clientMap = Object.create(null);
 
   orders.forEach((order) => {
     const phone = order.delivery?.phone || order.contact?.phone || order.customer?.phone || '';
@@ -129,7 +148,7 @@ export function calculateClientMetrics(orders = []) {
     const name = `${order.delivery?.firstName || ''} ${order.delivery?.lastName || ''}`.trim() || order.customer?.name || (email ? email.split('@')[0] : 'Guest Customer');
     
     // Identifier key
-    const clientKey = phone || email || order.id;
+    const clientKey = customerKeyForOrder(order);
     const clientCode = `CLI-${(phone ? phone.slice(-4) : (email ? email.slice(0, 4) : order.id.slice(0, 4))).toUpperCase()}`;
 
     if (!clientMap[clientKey]) {
@@ -155,6 +174,11 @@ export function calculateClientMetrics(orders = []) {
 
     const c = clientMap[clientKey];
     c.totalOrders += 1;
+    const timestamp = overviewTimestamp(order.createdAt);
+    if (timestamp !== null) {
+      if (overviewTimestamp(c.firstOrderDate) === null || timestamp < overviewTimestamp(c.firstOrderDate)) c.firstOrderDate = order.createdAt;
+      if (overviewTimestamp(c.lastOrderDate) === null || timestamp > overviewTimestamp(c.lastOrderDate)) c.lastOrderDate = order.createdAt;
+    }
 
     // Update name/phone if initially empty
     if (!c.name && name) c.name = name;
@@ -181,16 +205,16 @@ export function calculateClientMetrics(orders = []) {
 
       (order.items || []).forEach((item) => {
         const itemPrice = Number(item.price) || 0;
-        const itemCost = Number(item.cost) || 0;
+        const itemCost = Number(item.cost ?? productCostMap[item.productId] ?? 0);
         const qty = Number(item.qty) || 1;
         const retQty = Number(item.returnedQty) || 0;
         const effectiveQty = Math.max(0, qty - retQty);
 
-        orderProfit += effectiveQty * (itemPrice - itemCost);
+        if (item.cost != null || productCostMap[item.productId] != null) orderProfit += effectiveQty * (itemPrice - itemCost);
         orderRefundVal += retQty * itemPrice;
       });
 
-      c.totalProfit += Math.max(0, orderProfit);
+      c.totalProfit += orderProfit;
       c.totalRefunds += orderRefundVal;
     }
 
@@ -223,12 +247,12 @@ export function normalizeOrderForOverview(order, productCostMap = {}) {
 
   items.forEach((item) => {
     const price = Number(item.price) || 0;
-    const cost = Number(item.cost) || Number(productCostMap[item.productId]) || 0;
+    const cost = Number(item.cost ?? productCostMap[item.productId] ?? 0);
     const qty = Number(item.qty) || 1;
     const retQty = Number(item.returnedQty) || 0;
     const effectiveQty = Math.max(0, qty - retQty);
 
-    orderProfit += effectiveQty * (price - cost);
+    if (item.cost != null || productCostMap[item.productId] != null) orderProfit += effectiveQty * (price - cost);
     totalRefundValue += retQty * price;
   });
 
@@ -241,7 +265,7 @@ export function normalizeOrderForOverview(order, productCostMap = {}) {
     items,
     quantity: totalQty,
     totalPrice: Number(order.totals?.total) || 0,
-    profit: Math.max(0, orderProfit),
+    profit: roundMoney(orderProfit),
     refundValue: totalRefundValue,
     status: order.status || 'pending',
     source: isManual ? (order.source || 'Manual') : 'Website',
@@ -253,60 +277,16 @@ export function normalizeOrderForOverview(order, productCostMap = {}) {
 
 /* ─── 4. REVENUE METRICS CALCULATION ────────────────────────────── */
 export function calculateRevenueMetrics(orders = [], expenses = []) {
-  let websiteRevenue = 0;
-  let manualRevenue = 0;
-  let totalRefunds = 0;
-
-  orders.forEach((order) => {
-    const isCancelled = order.status === 'cancelled' || order.status === 'payment_rejected';
-    if (isCancelled) return;
-
-    const isManual = Boolean(
-      order.isManual ||
-      order.source === 'manual' ||
-      order.source === 'instagram' ||
-      order.source === 'whatsapp' ||
-      order.source === 'offline'
-    );
-
-    const total = Number(order.totals?.total) || 0;
-
-    if (isManual) {
-      manualRevenue += total;
-    } else {
-      websiteRevenue += total;
-    }
-
-    // Refund calculations from returned items
-    (order.items || []).forEach((item) => {
-      const retQty = Number(item.returnedQty) || 0;
-      const price = Number(item.price) || 0;
-      totalRefunds += retQty * price;
-    });
-  });
-
-  const totalExpenses = expenses.reduce((sum, exp) => sum + (Number(exp.cost) || 0), 0);
-  const revenueBeforeRefunds = websiteRevenue + manualRevenue;
-  const revenueAfterRefunds = Math.max(0, revenueBeforeRefunds - totalRefunds);
-  const revenueAfterExpenses = revenueAfterRefunds - totalExpenses;
-
-  return {
-    websiteRevenue,
-    manualRevenue,
-    revenueBeforeRefunds,
-    refunds: totalRefunds,
-    revenueAfterRefunds,
-    totalExpenses,
-    revenueAfterExpenses,
-  };
+  return overviewSales(orders, expenses);
 }
 
 /* ─── 5. CASHFLOW METRICS CALCULATION ───────────────────────────── */
 export function calculateCashflowMetrics(orders = [], expenses = [], balances = {}) {
   const cash = Number(balances.cash) || 0;
   const vodafoneCash = Number(balances.vodafoneCash) || 0;
-  const instaPay = Number(balances.instaPay) || 0;
-  const liquidCashFlow = cash + vodafoneCash + instaPay;
+  const bankAccount = Number(balances.bankAccount) || 0;
+  const shippingCompany = Number(balances.shippingCompany) || 0;
+  const liquidCashFlow = cash + vodafoneCash + bankAccount;
 
   const revMetrics = calculateRevenueMetrics(orders, expenses);
   const currentCashFlow = revMetrics.revenueAfterRefunds - revMetrics.totalExpenses;
@@ -322,7 +302,8 @@ export function calculateCashflowMetrics(orders = [], expenses = [], balances = 
   return {
     cash,
     vodafoneCash,
-    instaPay,
+    bankAccount,
+    shippingCompany,
     liquidCashFlow,
     currentCashFlow,
     revenueAfterExpenses: revMetrics.revenueAfterExpenses,
@@ -333,7 +314,7 @@ export function calculateCashflowMetrics(orders = [], expenses = [], balances = 
 }
 
 /* ─── 6. EXCEL (SPREADSHEETML) EXPORT GENERATOR ─────────────────── */
-export function exportBusinessOverviewToExcel({
+export function businessOverviewXml({
   summary = {},
   items = [],
   clients = [],
@@ -400,14 +381,18 @@ export function exportBusinessOverviewToExcel({
    <Row><Cell><Data ss:Type="String">Total Gross Revenue (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.revenueBeforeRefunds || 0}</Data></Cell></Row>
    <Row><Cell><Data ss:Type="String">Total Refunds (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.refunds || 0}</Data></Cell></Row>
    <Row><Cell><Data ss:Type="String">Net Revenue After Refunds (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.revenueAfterRefunds || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">Total Expenses (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.totalExpenses || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">Current Cash Flow (Rev - Exp)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.currentCashFlow || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Expenses After Refunds (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.expensesAfterRefunds || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Net Item Profit (EGP)</Data></Cell><Cell><Data ss:Type="Number">${summary.totalProfit || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Discounts (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.discounts || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Expenses Before Refunds (EGP)</Data></Cell><Cell><Data ss:Type="Number">${revenues.totalExpenses || 0}</Data></Cell></Row>
+
    <Row><Cell><Data ss:Type="String">Cash on Hand (Manual)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.cash || 0}</Data></Cell></Row>
    <Row><Cell><Data ss:Type="String">Vodafone Cash (Manual)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.vodafoneCash || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">InstaPay Balance (Manual)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.instaPay || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">Total Liquid Cash Flow</Data></Cell><Cell><Data ss:Type="Number">${cashflow.liquidCashFlow || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">Orders Under Shipping (Count)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.underShippingCount || 0}</Data></Cell></Row>
-   <Row><Cell><Data ss:Type="String">Orders Under Shipping (Value)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.underShippingTotal || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Bank Account (EGP)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.bankAccount || 0}</Data></Cell></Row>
+   <Row><Cell><Data ss:Type="String">Shipping Company (EGP)</Data></Cell><Cell><Data ss:Type="Number">${cashflow.shippingCompany || 0}</Data></Cell></Row>
+
+
+
   </Table>
  </Worksheet>
 
@@ -470,6 +455,7 @@ export function exportBusinessOverviewToExcel({
    <Column ss:Width="90"/>
    <Column ss:Width="90"/>
    <Row ss:StyleID="Header">
+    <Cell><Data ss:Type="String">Latest Order (Cairo)</Data></Cell>
     <Cell><Data ss:Type="String">Client Code</Data></Cell>
     <Cell><Data ss:Type="String">Name</Data></Cell>
     <Cell><Data ss:Type="String">Phone</Data></Cell>
@@ -485,6 +471,7 @@ export function exportBusinessOverviewToExcel({
      .map(
        (client) => `
    <Row>
+    ${renderCell(formatOverviewDate(client.lastOrderDate))}
     ${renderCell(client.clientCode)}
     ${renderCell(client.name)}
     ${renderCell(client.number)}
@@ -512,6 +499,7 @@ export function exportBusinessOverviewToExcel({
    <Column ss:Width="100"/>
    <Column ss:Width="100"/>
    <Row ss:StyleID="Header">
+    <Cell><Data ss:Type="String">Order Date (Cairo)</Data></Cell>
     <Cell><Data ss:Type="String">Order No</Data></Cell>
     <Cell><Data ss:Type="String">Source</Data></Cell>
     <Cell><Data ss:Type="String">Client</Data></Cell>
@@ -524,6 +512,7 @@ export function exportBusinessOverviewToExcel({
      .map(
        (order) => `
    <Row>
+    ${renderCell(formatOverviewDate(order.createdAt))}
     ${renderCell(order.orderNo)}
     ${renderCell(order.source)}
     ${renderCell(order.clientName)}
@@ -565,6 +554,12 @@ export function exportBusinessOverviewToExcel({
  </Worksheet>
 </Workbook>`;
 
+  return xml;
+}
+
+export function exportBusinessOverviewToExcel(data) {
+  const xml = businessOverviewXml(data);
+  const dateStr = new Date().toISOString().slice(0, 10);
   const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

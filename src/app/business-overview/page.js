@@ -8,6 +8,10 @@ import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
 import RoleGuard from "../../components/RoleGuard";
 import "./print.css";
+import CashManagementPanel from "./CashManagementPanel";
+import FinancialSummary, { RevenueReconciliation } from "./FinancialSummary";
+import InfoTip from "../../components/InfoTip";
+import { overviewTimestamp, formatOverviewDate, matchesOverviewDate } from "../../utils/overviewDates";
 
 import {
   calculateItemMetrics,
@@ -51,14 +55,14 @@ function BusinessOverviewContent() {
   const { user } = useAuth();
 
   // Real-time Firestore Subscriptions
-  const [ordersSnap, ordersLoading] = useCollection(
+  const [ordersSnap, ordersLoading, ordersError] = useCollection(
     query(collection(db, "orders"), orderBy("createdAt", "desc"))
   );
-  const [productsSnap, productsLoading] = useCollection(collection(db, "products"));
-  const [expensesSnap, expensesLoading] = useCollection(
+  const [productsSnap, productsLoading, productsError] = useCollection(collection(db, "products"));
+  const [expensesSnap, expensesLoading, expensesError] = useCollection(
     query(collection(db, "expenses"), orderBy("date", "desc"))
   );
-  const [balancesDocSnap, balancesLoading] = useDocument(
+  const [balancesDocSnap, balancesLoading, balancesError] = useDocument(
     doc(db, "settings", "cashflowBalances")
   );
 
@@ -77,10 +81,12 @@ function BusinessOverviewContent() {
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("all");
   const [selectedTable, setSelectedTable] = useState("all"); // 'all' | 'items' | 'clients' | 'orders' | 'expenses'
 
+  const [clientDateFilter, setClientDateFilter] = useState("all");
+  const [orderDateFilter, setOrderDateFilter] = useState("all");
   // Table Sorting States
   const [itemSort, setItemSort] = useState({ key: "total", direction: "desc" });
-  const [clientSort, setClientSort] = useState({ key: "totalSpend", direction: "desc" });
-  const [orderSort, setOrderSort] = useState({ key: "orderNo", direction: "desc" });
+  const [clientSort, setClientSort] = useState({ key: "lastOrderDate", direction: "desc" });
+  const [orderSort, setOrderSort] = useState({ key: "createdAt", direction: "desc" });
   const [expenseSort, setExpenseSort] = useState({ key: "date", direction: "desc" });
 
   // Table Pagination States (15 items per page)
@@ -92,7 +98,6 @@ function BusinessOverviewContent() {
   // Interactive Modals State
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
-  const [showBalancesModal, setShowBalancesModal] = useState(false);
   const [selectedItemDetail, setSelectedItemDetail] = useState(null);
   const [selectedClientDetail, setSelectedClientDetail] = useState(null);
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
@@ -100,21 +105,21 @@ function BusinessOverviewContent() {
   /* ─── 1. EXTRACT & FILTER BASE DATA ────────────────────────────── */
   const rawOrders = useMemo(() => {
     if (!ordersSnap) return [];
-    return ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return ordersSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
   }, [ordersSnap]);
 
   const rawProducts = useMemo(() => {
     if (!productsSnap) return [];
-    return productsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return productsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
   }, [productsSnap]);
 
   const rawExpenses = useMemo(() => {
     if (!expensesSnap) return [];
-    return expensesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return expensesSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
   }, [expensesSnap]);
 
   const rawBalances = useMemo(() => {
-    if (!balancesDocSnap?.exists()) return { cash: 0, vodafoneCash: 0, instaPay: 0 };
+    if (!balancesDocSnap?.exists()) return { cash: 0, vodafoneCash: 0, bankAccount: 0, shippingCompany: 0 };
     return balancesDocSnap.data();
   }, [balancesDocSnap]);
 
@@ -127,77 +132,8 @@ function BusinessOverviewContent() {
     return map;
   }, [rawProducts]);
 
-  // Date Filtering Logic
-  const getOrderDate = (o) => {
-    if (o.createdAt?.toDate) return o.createdAt.toDate();
-    if (o.createdAt?.seconds) return new Date(o.createdAt.seconds * 1000);
-    if (typeof o.createdAt === "string") return new Date(o.createdAt);
-    return new Date();
-  };
-
-  const filteredOrdersByDate = useMemo(() => {
-    if (dateFilter === "all") return rawOrders;
-
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-
-    return rawOrders.filter((o) => {
-      const d = getOrderDate(o);
-      const dStr = d.toISOString().slice(0, 10);
-
-      if (dateFilter === "today") {
-        return dStr === todayStr;
-      }
-      if (dateFilter === "30days") {
-        const past30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        return d >= past30;
-      }
-      if (dateFilter === "month") {
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      }
-      if (dateFilter === "year") {
-        return d.getFullYear() === now.getFullYear();
-      }
-      if (dateFilter === "custom") {
-        if (customRange.start && dStr < customRange.start) return false;
-        if (customRange.end && dStr > customRange.end) return false;
-        return true;
-      }
-      return true;
-    });
-  }, [rawOrders, dateFilter, customRange]);
-
-  const filteredExpensesByDate = useMemo(() => {
-    if (dateFilter === "all") return rawExpenses;
-
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-
-    return rawExpenses.filter((e) => {
-      const dStr = e.date || "";
-      if (!dStr) return true;
-
-      if (dateFilter === "today") return dStr === todayStr;
-      if (dateFilter === "30days") {
-        const d = new Date(dStr);
-        const past30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        return d >= past30;
-      }
-      if (dateFilter === "month") {
-        const d = new Date(dStr);
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      }
-      if (dateFilter === "year") {
-        return dStr.startsWith(String(now.getFullYear()));
-      }
-      if (dateFilter === "custom") {
-        if (customRange.start && dStr < customRange.start) return false;
-        if (customRange.end && dStr > customRange.end) return false;
-        return true;
-      }
-      return true;
-    });
-  }, [rawExpenses, dateFilter, customRange]);
+  const filteredOrdersByDate = useMemo(() => rawOrders.filter(o => matchesOverviewDate(o.createdAt, dateFilter, customRange)), [rawOrders, dateFilter, customRange]);
+  const filteredExpensesByDate = useMemo(() => rawExpenses.filter(e => matchesOverviewDate(e.date, dateFilter, customRange)), [rawExpenses, dateFilter, customRange]);
 
   /* ─── 2. CALCULATED BUSINESS METRICS ────────────────────────────── */
   // Items Metrics
@@ -207,8 +143,8 @@ function BusinessOverviewContent() {
 
   // Clients Metrics
   const clientMetrics = useMemo(() => {
-    return calculateClientMetrics(filteredOrdersByDate);
-  }, [filteredOrdersByDate]);
+    return calculateClientMetrics(filteredOrdersByDate, productCostMap);
+  }, [filteredOrdersByDate, productCostMap]);
 
   // Normalized Orders
   const normalizedOrders = useMemo(() => {
@@ -244,9 +180,9 @@ function BusinessOverviewContent() {
       totalExpenses: revenueMetrics.totalExpenses,
       totalProfit: totalItemProfit,
       totalRefunds: revenueMetrics.refunds,
+      expensesAfterRefunds: revenueMetrics.expensesAfterRefunds,
       deliveredOrders,
       cancelledOrders,
-      liquidCashFlow: cashflowMetrics.liquidCashFlow,
     };
   }, [filteredOrdersByDate, revenueMetrics, cashflowMetrics, totalItemProfit]);
 
@@ -263,19 +199,20 @@ function BusinessOverviewContent() {
   }, [itemMetrics, itemSearch]);
 
   const displayedClients = useMemo(() => {
-    if (!clientSearch.trim()) return clientMetrics;
+    const recentClients = clientMetrics.filter(c => matchesOverviewDate(c.lastOrderDate, clientDateFilter));
+    if (!clientSearch.trim()) return recentClients;
     const q = clientSearch.toLowerCase();
-    return clientMetrics.filter(
+    return recentClients.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.number.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q) ||
         c.clientCode.toLowerCase().includes(q)
     );
-  }, [clientMetrics, clientSearch]);
+  }, [clientMetrics, clientSearch, clientDateFilter]);
 
   const displayedOrders = useMemo(() => {
-    let list = normalizedOrders;
+    let list = normalizedOrders.filter(o => matchesOverviewDate(o.createdAt, orderDateFilter));
 
     if (orderStatusFilter !== "all") {
       list = list.filter((o) => o.status === orderStatusFilter);
@@ -300,7 +237,7 @@ function BusinessOverviewContent() {
       );
     }
     return list;
-  }, [normalizedOrders, orderStatusFilter, orderSourceFilter, orderSearch]);
+  }, [normalizedOrders, orderStatusFilter, orderSourceFilter, orderSearch, orderDateFilter]);
 
   const displayedExpenses = useMemo(() => {
     if (expenseCategoryFilter === "all") return filteredExpensesByDate;
@@ -345,11 +282,11 @@ function BusinessOverviewContent() {
 
   useEffect(() => {
     setClientPage(1);
-  }, [clientSearch, dateFilter, customRange]);
+  }, [clientSearch, clientDateFilter, dateFilter, customRange]);
 
   useEffect(() => {
     setOrderPage(1);
-  }, [orderSearch, orderStatusFilter, orderSourceFilter, dateFilter, customRange]);
+  }, [orderSearch, orderDateFilter, orderStatusFilter, orderSourceFilter, dateFilter, customRange]);
 
   useEffect(() => {
     setExpensePage(1);
@@ -366,7 +303,7 @@ function BusinessOverviewContent() {
   }, [sortedItems, itemPage]);
 
   const sortedClients = useMemo(() => {
-    return sortTableData(displayedClients, clientSort);
+    return sortTableData(displayedClients, clientSort, { lastOrderDate: c => overviewTimestamp(c.lastOrderDate) ?? -Infinity });
   }, [displayedClients, clientSort]);
 
   const paginatedClients = useMemo(() => {
@@ -376,6 +313,7 @@ function BusinessOverviewContent() {
 
   const sortedOrders = useMemo(() => {
     return sortTableData(displayedOrders, orderSort, {
+      createdAt: o => overviewTimestamp(o.createdAt) ?? -Infinity,
       items: (o) => (o.items || []).reduce((sum, it) => sum + (Number(it.qty) || 1), 0),
     });
   }, [displayedOrders, orderSort]);
@@ -431,6 +369,9 @@ function BusinessOverviewContent() {
   };
 
 
+  if (ordersError || productsError || expensesError) return <div role="alert" className="m-6 rounded-xl border border-rose-200 bg-rose-50 p-5 text-rose-800"><h1 className="font-bold">Business data could not be loaded</h1><p className="mt-2 text-sm">Refresh the page to try again. Reports are hidden until orders, products and expenses can be read.</p></div>;
+  if (loading) return <p role="status" className="p-8 text-slate-500">Loading business overview...</p>;
+
   return (
     <main className="min-h-screen bg-[#f8fafc] dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 p-4 md:p-8 transition-colors">
       <div className="max-w-[1550px] mx-auto space-y-8 print-container">
@@ -443,7 +384,7 @@ function BusinessOverviewContent() {
                 Hedoomy - Business Overview & Cashflow Report
               </h1>
               <p className="text-xs text-slate-500">
-                Period: {dateFilter.toUpperCase()} | Generated: {new Date().toLocaleString("en-GB")}
+                Period: {dateFilter.toUpperCase()} | Generated: {formatOverviewDate(new Date())}
               </p>
             </div>
             <div className="text-right text-xs text-slate-400">
@@ -458,20 +399,21 @@ function BusinessOverviewContent() {
             <div className="flex items-center gap-3">
               <span className="w-3 h-3 rounded-full bg-indigo-600 animate-pulse" />
               <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                Business Overview
+                Business Overview<InfoTip label="Business Overview">Sales, costs, refunds and cash in one place. Use the dates at the top to choose which orders and expenses you see.</InfoTip>
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                 Live Single Source
               </span>
             </div>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Consolidated real-time analytics across Items, Clients, Orders, Expenses, Revenues, and Liquid Balances.
+              View your sales, products, customers, expenses and cash in one place.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 filter-controls">
+            <InfoTip label="Report dates">Choose the dates for sales, customers, products and expenses. Dates use Egypt time. Current cash balances and cash entries below are not changed by this filter.</InfoTip>
             {/* Date Presets */}
-            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+            <div className="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
               {[
                 { id: "all", label: "All Time" },
                 { id: "today", label: "Today" },
@@ -502,6 +444,7 @@ function BusinessOverviewContent() {
                   setDateFilter("custom");
                 }}
                 className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                aria-label="Report start date"
                 title="Start Date"
               />
               <span className="text-slate-400">to</span>
@@ -513,6 +456,7 @@ function BusinessOverviewContent() {
                   setDateFilter("custom");
                 }}
                 className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                aria-label="Report end date"
                 title="End Date"
               />
             </div>
@@ -528,7 +472,7 @@ function BusinessOverviewContent() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 Excel Export
-              </button>
+              </button><InfoTip label="Excel export">Downloads the selected dates and filtered table rows, including all their pages. Summary totals follow the date filter. Cash balances are current. Money Outside and New Cash lists are viewed below.</InfoTip>
 
 
             </div>
@@ -547,14 +491,14 @@ function BusinessOverviewContent() {
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                    Quick Manual Operations
+                    Quick Manual Operations<InfoTip label="Quick actions">Add an order taken outside the website, record an expense, or open the cash section below.</InfoTip>
                   </h3>
                   <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                     MANUAL ENTRY &lt; 1 MIN
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Instantly log off-site orders, business expenses, or sync liquid cash balances.
+                  Add a manual order, record an expense, or manage your cash.
                 </p>
               </div>
             </div>
@@ -581,139 +525,20 @@ function BusinessOverviewContent() {
               </button>
 
               <button
-                onClick={() => setShowBalancesModal(true)}
+                onClick={() => document.getElementById("cash-management")?.scrollIntoView({ behavior: "smooth", block: "start" })}
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 rounded-xl text-xs font-bold shadow-xs transition-all hover:scale-[1.02] cursor-pointer"
               >
                 <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                 </svg>
-                Sync Liquid Balances
+                Manage cash
               </button>
             </div>
           </div>
         </div>
 
         {/* ─── SECTION 1: BUSINESS SUMMARY (TOP KPIS) ─── */}
-        <section className="report-section">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Executive Business Summary
-            </h2>
-            <span className="text-[11px] text-slate-400">
-              Calculated dynamically from {summary.totalOrders} total orders
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 kpi-grid">
-            {/* Total Orders */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Orders</span>
-                <span className="badge-auto text-[10px] bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 font-bold px-1.5 py-0.2 rounded">
-                  AUTO
-                </span>
-              </div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white">
-                {summary.totalOrders.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">All sales channels</div>
-            </div>
-
-            {/* Total Revenue */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Revenue</span>
-                <span className="badge-auto text-[10px] bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 font-bold px-1.5 py-0.2 rounded">
-                  AUTO
-                </span>
-              </div>
-              <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
-                {summary.totalRevenue.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Gross sales (EGP)</div>
-            </div>
-
-            {/* Total Expenses */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Expenses</span>
-                <span className="badge-manual text-[10px] bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 font-bold px-1.5 py-0.2 rounded">
-                  MANUAL
-                </span>
-              </div>
-              <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-                {summary.totalExpenses.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Logged costs (EGP)</div>
-            </div>
-
-            {/* Total Profit */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Item Profit</span>
-                <span className="badge-auto text-[10px] bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 font-bold px-1.5 py-0.2 rounded">
-                  AUTO
-                </span>
-              </div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                {summary.totalProfit.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Σ(Sold × Margin)</div>
-            </div>
-
-            {/* Total Refunds */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Refunds</span>
-                <span className="badge-auto text-[10px] bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 font-bold px-1.5 py-0.2 rounded">
-                  AUTO
-                </span>
-              </div>
-              <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
-                {summary.totalRefunds.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Returns deducted</div>
-            </div>
-
-            {/* Delivered */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Delivered</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Fulfilled</span>
-              </div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                {summary.deliveredOrders.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Completed orders</div>
-            </div>
-
-            {/* Cancelled */}
-            <div className="kpi-card bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
-                <span>Cancelled</span>
-                <span className="text-[10px] text-rose-500 font-bold">Lost</span>
-              </div>
-              <div className="text-2xl font-black text-rose-500">
-                {summary.cancelledOrders.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Rejected / Cancelled</div>
-            </div>
-
-            {/* Liquid Cash Flow */}
-            <div className="kpi-card bg-gradient-to-br from-indigo-900 to-indigo-950 text-white p-4 rounded-2xl border border-indigo-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-bold text-indigo-200 mb-1">
-                <span>Liquid Cash</span>
-                <span className="badge-manual text-[10px] bg-amber-400 text-indigo-950 font-black px-1.5 py-0.2 rounded">
-                  MANUAL
-                </span>
-              </div>
-              <div className="text-2xl font-black text-amber-400">
-                {summary.liquidCashFlow.toLocaleString()}
-              </div>
-              <div className="text-[11px] text-indigo-200 mt-1">Cash + Vodafone + InstaPay</div>
-            </div>
-          </div>
-        </section>
+        <FinancialSummary summary={summary} items={itemMetrics} />
 
         {/* ─── TABLE VIEW SELECTOR DROPDOWN ─── */}
         <div className="bg-white dark:bg-[#1e293b] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
@@ -735,9 +560,9 @@ function BusinessOverviewContent() {
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <label htmlFor="table-selector-dropdown" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-1"><label htmlFor="table-selector-dropdown" className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Show Table:
-              </label>
+              </label><InfoTip label="Show Table:">Choose which table to show. All tables shows products, customers, orders and expenses.</InfoTip></div>
               <select
                 id="table-selector-dropdown"
                 value={selectedTable}
@@ -791,7 +616,7 @@ function BusinessOverviewContent() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Items Performance
+                  Items Performance<InfoTip label="Items Performance">Sales for each product during the selected dates. Click a row to see its orders.</InfoTip>
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                   AUTO (Products &amp; Stock)
@@ -802,7 +627,7 @@ function BusinessOverviewContent() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 no-print">
+            <div className="flex flex-wrap items-center gap-3 no-print">
               <input
                 type="text"
                 placeholder="Search items by name, code or category..."
@@ -853,7 +678,7 @@ function BusinessOverviewContent() {
                           onClick={() => setSelectedItemDetail(item)}
                           className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline text-left cursor-pointer flex items-center gap-1.5"
                         >
-                          <span>{item.itemName}</span>
+                          <span>{item.itemName}{item.isHistorical && <span className="ml-2 text-[10px] text-slate-500">Removed product</span>}</span>
                           <svg className="w-3 h-3 opacity-0 group-hover:opacity-100 text-indigo-500 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                           </svg>
@@ -905,18 +730,19 @@ function BusinessOverviewContent() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Clients Performance
+                  Clients Performance<InfoTip label="Clients Performance">Customer totals for the selected dates. Latest order shows their most recent order in this period.</InfoTip>
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                   AUTO (Aggregated from Orders)
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Customer purchase totals, lifetime spend, net profitability, returns, and delivery success rates.
+                Customer orders, spending and returns for the selected dates.
               </p>
             </div>
 
             <div className="flex items-center gap-3 no-print">
+              <RecentTableControls label="Customers" value={clientDateFilter} onChange={setClientDateFilter} sort={clientSort} onSort={value => { setClientSort({ key: "lastOrderDate", direction: value }); setClientPage(1); }} />
               <input
                 type="text"
                 placeholder="Search client name, phone or city..."
@@ -934,6 +760,7 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <SortableHeader label="Latest order" sortKey="lastOrderDate" currentSort={clientSort} onSort={handleClientSort} />
                   <SortableHeader label="Client Code" sortKey="clientCode" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" className="px-4" />
                   <SortableHeader label="Name" sortKey="name" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" className="px-4" />
                   <SortableHeader label="Phone" sortKey="number" currentSort={clientSort} onSort={handleClientSort} defaultDir="asc" />
@@ -949,7 +776,7 @@ function BusinessOverviewContent() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                 {sortedClients.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-slate-400">
+                    <td colSpan={11} className="py-12 text-center text-slate-400">
                       No client records found.
                     </td>
                   </tr>
@@ -959,6 +786,7 @@ function BusinessOverviewContent() {
                       key={client.clientKey}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
                     >
+                      <td className="px-3 py-3 whitespace-nowrap text-slate-500">{formatOverviewDate(client.lastOrderDate)}</td>
                       <td className="py-3 px-4 font-mono font-bold text-slate-500">
                         {client.clientCode}
                       </td>
@@ -973,7 +801,7 @@ function BusinessOverviewContent() {
                           </svg>
                         </button>
                       </td>
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-mono">
+                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-mono">
                         {client.number}
                       </td>
                       <td className="py-3 px-3 text-slate-500">{client.city}</td>
@@ -1021,18 +849,19 @@ function BusinessOverviewContent() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Orders Register
+                  Orders Register<InfoTip label="Orders Register">Orders placed during the selected dates. Choose newest first to see recent orders at the top. Click an order for its details.</InfoTip>
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                   Website (AUTO) + Instagram/Manual (MANUAL)
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Complete order registry with live status management, client attributions, and profit calculations.
+                Find an order, check its date and status, or open its details.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 no-print">
+              <RecentTableControls label="Orders" value={orderDateFilter} onChange={setOrderDateFilter} sort={orderSort} onSort={value => { setOrderSort({ key: "createdAt", direction: value }); setOrderPage(1); }} />
               <input
                 type="text"
                 placeholder="Search order no, client, phone..."
@@ -1042,6 +871,7 @@ function BusinessOverviewContent() {
               />
 
               <select
+                aria-label="Order status filter"
                 value={orderStatusFilter}
                 onChange={(e) => setOrderStatusFilter(e.target.value)}
                 className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none"
@@ -1055,6 +885,7 @@ function BusinessOverviewContent() {
               </select>
 
               <select
+                aria-label="Order source filter"
                 value={orderSourceFilter}
                 onChange={(e) => setOrderSourceFilter(e.target.value)}
                 className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none"
@@ -1073,6 +904,7 @@ function BusinessOverviewContent() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <SortableHeader label="Order date" sortKey="createdAt" currentSort={orderSort} onSort={handleOrderSort} />
                   <SortableHeader label="Order No" sortKey="orderNo" currentSort={orderSort} onSort={handleOrderSort} className="px-4" />
                   <SortableHeader label="Source" sortKey="source" currentSort={orderSort} onSort={handleOrderSort} defaultDir="asc" />
                   <SortableHeader label="Client" sortKey="clientName" currentSort={orderSort} onSort={handleOrderSort} defaultDir="asc" className="px-4" />
@@ -1086,7 +918,7 @@ function BusinessOverviewContent() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                 {sortedOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
                       No orders found matching filters.
                     </td>
                   </tr>
@@ -1096,6 +928,7 @@ function BusinessOverviewContent() {
                       key={order.id}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
                     >
+                      <td className="px-3 py-3 whitespace-nowrap text-slate-500">{formatOverviewDate(order.createdAt)}</td>
                       <td className="py-3 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                         <button
                           onClick={() => setSelectedOrderDetail(order.raw)}
@@ -1104,7 +937,7 @@ function BusinessOverviewContent() {
                           {order.orderNo}
                         </button>
                       </td>
-                      <td className="py-3 px-3">
+                    <td className="py-3 px-3">
                         {order.isManual ? (
                           <span className="badge-manual px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700 uppercase">
                             {order.source}
@@ -1168,7 +1001,7 @@ function BusinessOverviewContent() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Expenses Breakdown
+                  Expenses Breakdown<InfoTip label="Expenses Breakdown">Money recorded as business expenses during the selected dates. Filter by category to find a type of expense.</InfoTip>
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                   MANUAL (Categorized Business Costs)
@@ -1181,6 +1014,7 @@ function BusinessOverviewContent() {
 
             <div className="flex items-center gap-3 no-print">
               <select
+                aria-label="Expense category filter"
                 value={expenseCategoryFilter}
                 onChange={(e) => setExpenseCategoryFilter(e.target.value)}
                 className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none"
@@ -1287,232 +1121,10 @@ function BusinessOverviewContent() {
         </section>
 
         {/* ─── SECTION 6: REVENUES COMPARISON & DEDUCTIONS ─── */}
-        <section className="report-section bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="mb-5">
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                Revenues Reconciliation
-              </h2>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                DYNAMIC CALCULATED ONLY (No Manual Revenue Entry)
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Live audit comparing automatic Website sales vs. Manual/Instagram sales through full refund and expense deductions.
-            </p>
-          </div>
-
-          {/* Sales Channel Ratio Progress */}
-          <div className="mb-6 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-            <div className="flex justify-between text-xs font-bold mb-2">
-              <span className="text-indigo-600 dark:text-indigo-400">
-                Website: {revenueMetrics.websiteRevenue.toLocaleString()} EGP ({
-                  revenueMetrics.revenueBeforeRefunds > 0
-                    ? Math.round((revenueMetrics.websiteRevenue / revenueMetrics.revenueBeforeRefunds) * 100)
-                    : 0
-                }%)
-              </span>
-              <span className="text-amber-600 dark:text-amber-400">
-                Manual / Instagram: {revenueMetrics.manualRevenue.toLocaleString()} EGP ({
-                  revenueMetrics.revenueBeforeRefunds > 0
-                    ? Math.round((revenueMetrics.manualRevenue / revenueMetrics.revenueBeforeRefunds) * 100)
-                    : 0
-                }%)
-              </span>
-            </div>
-            <div className="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
-              <div
-                style={{
-                  width: `${revenueMetrics.revenueBeforeRefunds > 0
-                    ? (revenueMetrics.websiteRevenue / revenueMetrics.revenueBeforeRefunds) * 100
-                    : 50
-                    }%`,
-                }}
-                className="bg-indigo-600 h-full transition-all duration-500"
-              />
-              <div
-                style={{
-                  width: `${revenueMetrics.revenueBeforeRefunds > 0
-                    ? (revenueMetrics.manualRevenue / revenueMetrics.revenueBeforeRefunds) * 100
-                    : 50
-                    }%`,
-                }}
-                className="bg-amber-500 h-full transition-all duration-500"
-              />
-            </div>
-          </div>
-
-          {/* Financial Calculation Steps */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] font-bold uppercase text-slate-400">1. Gross Revenue</span>
-              <div className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                {revenueMetrics.revenueBeforeRefunds.toLocaleString()} EGP
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">Website + Manual Orders</p>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] font-bold uppercase text-amber-500">2. Less: Refunds</span>
-              <div className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
-                -{revenueMetrics.refunds.toLocaleString()} EGP
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">Returns from orders</p>
-            </div>
-
-            <div className="p-4 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/30">
-              <span className="text-[10px] font-bold uppercase text-indigo-500">3. Net Revenue</span>
-              <div className="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-1">
-                {revenueMetrics.revenueAfterRefunds.toLocaleString()} EGP
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">After deducting returns</p>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] font-bold uppercase text-rose-500">4. Less: Expenses</span>
-              <div className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1">
-                -{revenueMetrics.totalExpenses.toLocaleString()} EGP
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">All logged expenses</p>
-            </div>
-
-            <div className="p-4 rounded-xl border-2 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30">
-              <span className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400">
-                5. Revenue After Expenses
-              </span>
-              <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-                {revenueMetrics.revenueAfterExpenses.toLocaleString()} EGP
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">Net operational yield</p>
-            </div>
-          </div>
-        </section>
+        <RevenueReconciliation metrics={revenueMetrics} />
 
         {/* ─── SECTION 7: OVERALL CASHFLOW ─── */}
-        <section className="report-section bg-gradient-to-b from-white to-slate-50 dark:from-[#1e293b] dark:to-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  Overall Cashflow &amp; Liquid Balances
-                </h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                  REAL-WORLD BALANCES (MANUAL)
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Every pound accounted for: Real-world liquid balances, pending cash in transit, and dynamic operational cashflow.
-              </p>
-            </div>
-
-            <button
-              onClick={() => setShowBalancesModal(true)}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer no-print self-start"
-            >
-              Update Liquid Balances
-            </button>
-          </div>
-
-          {/* Liquid Balances Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
-                <span>Cash on Hand</span>
-                <span className="text-[10px] px-1.5 py-0.2 bg-amber-50 dark:bg-amber-900/30 text-amber-600 font-black rounded">MANUAL</span>
-              </div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white">
-                {cashflowMetrics.cash.toLocaleString()} <span className="text-sm font-normal text-slate-400">EGP</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
-                <span>Vodafone Cash</span>
-                <span className="text-[10px] px-1.5 py-0.2 bg-rose-50 dark:bg-rose-900/30 text-rose-600 font-black rounded">MANUAL</span>
-              </div>
-              <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-                {cashflowMetrics.vodafoneCash.toLocaleString()} <span className="text-sm font-normal text-slate-400">EGP</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
-                <span>InstaPay Balance</span>
-                <span className="text-[10px] px-1.5 py-0.2 bg-purple-50 dark:bg-purple-900/30 text-purple-600 font-black rounded">MANUAL</span>
-              </div>
-              <div className="text-2xl font-black text-purple-600 dark:text-purple-400">
-                {cashflowMetrics.instaPay.toLocaleString()} <span className="text-sm font-normal text-slate-400">EGP</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border-2 border-indigo-600 bg-indigo-50/30 dark:bg-indigo-950/40 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-black text-indigo-700 dark:text-indigo-300 mb-1">
-                <span>Total Liquid Cash</span>
-                <span className="text-[10px] px-1.5 py-0.2 bg-indigo-600 text-white font-black rounded">SUM</span>
-              </div>
-              <div className="text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                {cashflowMetrics.liquidCashFlow.toLocaleString()} <span className="text-sm font-normal">EGP</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Under Shipping & Flow Reconciliation */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Orders Under Shipping */}
-            <div className="p-4 rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/50 dark:bg-amber-950/20">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase text-amber-800 dark:text-amber-300">
-                  Orders Under Shipping
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100">
-                  {cashflowMetrics.underShippingCount} orders
-                </span>
-              </div>
-              <div className="text-2xl font-black text-amber-700 dark:text-amber-300 mt-2">
-                {cashflowMetrics.underShippingTotal.toLocaleString()} EGP
-              </div>
-              <p className="text-xs text-amber-700/80 dark:text-amber-400 mt-1">
-                In-transit capital currently with couriers. Not assumed liquid until confirmed delivered.
-              </p>
-            </div>
-
-            {/* Current Cash Flow */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase text-slate-700 dark:text-slate-300">
-                  Current Cash Flow
-                </span>
-                <span className="badge-auto text-[10px] px-1.5 py-0.2 bg-indigo-100 text-indigo-700 font-bold rounded">
-                  Revenue - Expenses
-                </span>
-              </div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white mt-2">
-                {cashflowMetrics.currentCashFlow.toLocaleString()} EGP
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Dynamic net cash generated from closed sales after expenses.
-              </p>
-            </div>
-
-            {/* Total Item Profit */}
-            <div className="p-4 rounded-xl border border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/50 dark:bg-emerald-950/20">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300">
-                  Cumulative Item Profit
-                </span>
-                <span className="badge-auto text-[10px] px-1.5 py-0.2 bg-emerald-200 text-emerald-900 font-bold rounded">
-                  Sum of Items
-                </span>
-              </div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-2">
-                {totalItemProfit.toLocaleString()} EGP
-              </div>
-              <p className="text-xs text-emerald-700/80 dark:text-emerald-400 mt-1">
-                Direct product margins across all verified delivered &amp; confirmed items.
-              </p>
-            </div>
-          </div>
-        </section>
+        <CashManagementPanel balances={rawBalances} balanceError={balancesError} />
 
       </div>
 
@@ -1532,12 +1144,7 @@ function BusinessOverviewContent() {
       )}
 
       {/* ─── MODAL: UPDATE CASH BALANCES ─── */}
-      {showBalancesModal && (
-        <UpdateCashBalancesModal
-          currentBalances={rawBalances}
-          onClose={() => setShowBalancesModal(false)}
-        />
-      )}
+
 
       {/* ─── MODAL: ITEM DETAIL ─── */}
       {selectedItemDetail && (
@@ -1842,7 +1449,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </svg>
             </span>
             <div>
-              <h3 className="font-black text-slate-900 dark:text-white text-base">Create Manual Order</h3>
+              <h3 className="font-black text-slate-900 dark:text-white text-base">Create Manual Order<InfoTip label="Create Manual Order">Record an order taken outside the website. Check the price, stock and delivery details before saving.</InfoTip></h3>
               <p className="text-xs text-amber-700 dark:text-amber-400">
                 Multi-item order with real-time stock deduction & full website sync
               </p>
@@ -2033,9 +1640,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                       {/* Product Selector */}
                       <div className="sm:col-span-6">
-                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                        <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                           Product
-                        </label>
+                        </label><InfoTip label="Product">Choose a product from your current catalogue, or add a custom item.</InfoTip></div>
                         <select
                           value={item.productId || (item.isCustom ? "custom" : "")}
                           onChange={(e) => handleProductChange(index, e.target.value)}
@@ -2068,9 +1675,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                         </div>
                       ) : hasVariants ? (
                         <div className="sm:col-span-6">
-                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                             Variant (Size / Color)
-                          </label>
+                          </label><InfoTip label="Variant (Size / Color)">Choose the exact size and colour the customer ordered.</InfoTip></div>
                           <select
                             value={item.variantId}
                             onChange={(e) => handleVariantChange(index, e.target.value)}
@@ -2085,9 +1692,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                         </div>
                       ) : (
                         <div className="sm:col-span-6">
-                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                             Item Title
-                          </label>
+                          </label><InfoTip label="Item Title">The item name saved with this order.</InfoTip></div>
                           <input
                             type="text"
                             value={item.title}
@@ -2146,9 +1753,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                       </div>
 
                       <div>
-                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                        <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                           Line Subtotal
-                        </label>
+                        </label><InfoTip label="Line Subtotal">Price per piece multiplied by the number of pieces.</InfoTip></div>
                         <div className="px-3 py-2 bg-slate-100 dark:bg-slate-900/60 rounded-xl font-black text-indigo-600 dark:text-indigo-400 text-sm">
                           {((Number(item.price) || 0) * (Number(item.qty) || 1)).toLocaleString()} EGP
                         </div>
@@ -2171,7 +1778,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Channel Source</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Channel Source</label><InfoTip label="Channel Source">Where this order came from, such as Instagram or WhatsApp.</InfoTip></div>
                 <select
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
@@ -2187,7 +1794,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Method</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Method</label><InfoTip label="Payment Method">How the customer will pay.</InfoTip></div>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
@@ -2199,7 +1806,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Status</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Payment Status</label><InfoTip label="Payment Status">Choose paid only after you have checked the payment.</InfoTip></div>
                 <select
                   value={paymentPaid ? "paid" : "unpaid"}
                   onChange={(e) => setPaymentPaid(e.target.value === "paid")}
@@ -2213,7 +1820,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Initial Order Status</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Initial Order Status</label><InfoTip label="Initial Order Status">Choose the current stage of the order. Confirming an order may reserve stock.</InfoTip></div>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
@@ -2227,7 +1834,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Shipping Fee (EGP)</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Shipping Fee (EGP)</label><InfoTip label="Shipping Fee (EGP)">The delivery charge paid by the customer. Gross product sales excludes this amount.</InfoTip></div>
                 <input
                   type="number"
                   min="0"
@@ -2238,7 +1845,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Custom Order # (Optional)</label>
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Custom Order # (Optional)</label><InfoTip label="Custom Order # (Optional)">Add your own order reference, or leave blank for an automatic reference.</InfoTip></div>
                 <input
                   type="text"
                   placeholder="Auto-generated if empty"
@@ -2250,7 +1857,7 @@ function QuickManualOrderModal({ products = [], onClose }) {
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Order Note (Optional)</label>
+              <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Order Note (Optional)</label><InfoTip label="Order Note (Optional)">Any extra instructions for this order.</InfoTip></div>
               <input
                 type="text"
                 placeholder="e.g. Special packaging requested, deliver before 5 PM"
@@ -2378,7 +1985,7 @@ function QuickExpenseModal({ onClose }) {
               </svg>
             </span>
             <div>
-              <h3 className="font-bold text-slate-900 dark:text-white">Quick Add Expense</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white">Quick Add Expense<InfoTip label="Quick Add Expense">Record a business expense. This adds it to your expense reports.</InfoTip></h3>
               <p className="text-xs text-rose-700 dark:text-rose-400">Category → Amount → Save in &lt; 30s</p>
             </div>
           </div>
@@ -2391,7 +1998,7 @@ function QuickExpenseModal({ onClose }) {
           {error && <div className="p-3 bg-rose-50 text-rose-700 rounded-xl font-medium">{error}</div>}
 
           <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Category *</label>
+            <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Category *</label><InfoTip label="Category">Choose the type of business expense.</InfoTip></div>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
@@ -2406,7 +2013,7 @@ function QuickExpenseModal({ onClose }) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Amount (EGP) *</label>
+            <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Amount (EGP) *</label><InfoTip label="Amount (EGP)">The amount spent, in Egyptian pounds.</InfoTip></div>
             <input
               type="number"
               required
@@ -2419,7 +2026,7 @@ function QuickExpenseModal({ onClose }) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Title / Description (Optional)</label>
+            <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Title / Description (Optional)</label><InfoTip label="Title / Description (Optional)">A short note so you remember what the expense was for.</InfoTip></div>
             <input
               type="text"
               placeholder="e.g. Meta Ads Week 2"
@@ -2430,7 +2037,7 @@ function QuickExpenseModal({ onClose }) {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Date</label>
+            <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Date</label><InfoTip label="Date">The date the expense happened. The report uses this date.</InfoTip></div>
             <input
               type="date"
               value={date}
@@ -2461,136 +2068,6 @@ function QuickExpenseModal({ onClose }) {
   );
 }
 
-/* 3. UPDATE CASH BALANCES MODAL */
-function UpdateCashBalancesModal({ currentBalances = {}, onClose }) {
-  const { user } = useAuth();
-  const [cash, setCash] = useState(currentBalances.cash || "");
-  const [vodafoneCash, setVodafoneCash] = useState(currentBalances.vodafoneCash || "");
-  const [instaPay, setInstaPay] = useState(currentBalances.instaPay || "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const total = (Number(cash) || 0) + (Number(vodafoneCash) || 0) + (Number(instaPay) || 0);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/finance/balances", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          cash: Number(cash) || 0,
-          vodafoneCash: Number(vodafoneCash) || 0,
-          instaPay: Number(instaPay) || 0,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-
-      onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-indigo-50/40 dark:bg-indigo-950/20">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-indigo-600 text-white rounded-lg">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-              </svg>
-            </span>
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-white">Update Liquid Cash Balances</h3>
-              <p className="text-xs text-indigo-700 dark:text-indigo-400">Cash → Vodafone Cash → InstaPay → Save</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
-            ✕
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
-          {error && <div className="p-3 bg-rose-50 text-rose-700 rounded-xl font-medium">{error}</div>}
-
-          <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Cash on Hand (EGP)</label>
-            <input
-              type="number"
-              min="0"
-              placeholder="0.00"
-              value={cash}
-              onChange={(e) => setCash(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold"
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Vodafone Cash (EGP)</label>
-            <input
-              type="number"
-              min="0"
-              placeholder="0.00"
-              value={vodafoneCash}
-              onChange={(e) => setVodafoneCash(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-rose-600"
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">InstaPay Balance (EGP)</label>
-            <input
-              type="number"
-              min="0"
-              placeholder="0.00"
-              value={instaPay}
-              onChange={(e) => setInstaPay(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-purple-600"
-            />
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex justify-between items-center">
-            <span className="font-black text-slate-700 dark:text-slate-300">Total Liquid Cash:</span>
-            <span className="text-base font-black text-indigo-600 dark:text-indigo-400">{total.toLocaleString()} EGP</span>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {saving ? "Saving..." : "Save Balances"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 /* 4. ITEM DETAIL MODAL */
 function ItemDetailModal({ item, onClose }) {
   return (
@@ -2602,12 +2079,12 @@ function ItemDetailModal({ item, onClose }) {
             <h3 className="text-base font-black text-slate-900 dark:text-white">{item.itemName}</h3>
           </div>
           <div className="flex items-center gap-2">
-            <Link
+            {!item.isHistorical && <Link
               href={`/products/edit/${item.id}`}
               className="px-3 py-1 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-bold hover:bg-indigo-100"
             >
               Edit Product
-            </Link>
+            </Link>}
             <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
               ✕
             </button>
@@ -2618,7 +2095,7 @@ function ItemDetailModal({ item, onClose }) {
           {/* Performance Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Current Stock</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Current Stock<InfoTip label="Current Stock">Pieces available now in the current catalogue. Removed products have no live stock record.</InfoTip></span>
               <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{item.currentStock} units</div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
@@ -2630,7 +2107,7 @@ function ItemDetailModal({ item, onClose }) {
               <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{item.totalSold} units</div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Profit</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Profit<InfoTip label="Total Profit">Selling price minus item cost for the pieces kept. Uses order prices where available. Expenses and order discounts are separate.</InfoTip></span>
               <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{item.profit.toLocaleString()} EGP</div>
             </div>
           </div>
@@ -2641,10 +2118,11 @@ function ItemDetailModal({ item, onClose }) {
             <div className="grid grid-cols-3 gap-2">
               <div>Cost: <span className="font-bold text-slate-900 dark:text-white">{item.cost} EGP</span></div>
               <div>Price: <span className="font-bold text-slate-900 dark:text-white">{item.price} EGP</span></div>
-              <div>Unit Margin: <span className="font-bold text-emerald-600">+{item.unitProfit} EGP</span></div>
+              <div>Unit Margin: <span className="font-bold text-emerald-600">{item.unitProfit} EGP</span></div>
             </div>
           </div>
 
+          <details className="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><summary className="cursor-pointer font-bold">Profit calculation</summary><p className="mt-2 text-slate-500">Selling price minus cost, for each piece kept. Prices in the order are used for past sales.</p>{item.profitBreakdown.map((row, index) => <p key={index} className="mt-2">{row.qty} &times; {row.unitProfit.toLocaleString()} = <strong>{row.total.toLocaleString()} EGP</strong></p>)}{item.missingCostQty > 0 && <p className="mt-2 text-amber-700">Cost is missing for {item.missingCostQty} pieces. Their profit is not included.</p>}</details>
           {/* Variants Stock Breakdown */}
           {item.variants && item.variants.length > 0 && (
             <div>
@@ -2712,19 +2190,19 @@ function ClientDetailModal({ client, onClose, onSelectOrder }) {
           {/* Client Financial Cards */}
           <div className="grid grid-cols-4 gap-3">
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Orders</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Orders<InfoTip label="Total Orders">Orders placed during the selected dates.</InfoTip></span>
               <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{client.totalOrders}</div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Spend</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Spend<InfoTip label="Total Spend">Current order totals including shipping and discounts, excluding cancelled and rejected orders.</InfoTip></span>
               <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-0.5">{client.totalSpend.toLocaleString()} EGP</div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Profit</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Total Profit<InfoTip label="Total Profit">Selling price minus item cost for the pieces kept. Uses order prices where available. Expenses and order discounts are separate.</InfoTip></span>
               <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{client.totalProfit.toLocaleString()} EGP</div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-slate-400 text-[10px] font-bold uppercase">Delivered</span>
+              <span className="text-slate-400 text-[10px] font-bold uppercase">Delivered<InfoTip label="Delivered">Orders currently marked delivered.</InfoTip></span>
               <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{client.totalDelivered}</div>
             </div>
           </div>
@@ -2732,7 +2210,7 @@ function ClientDetailModal({ client, onClose, onSelectOrder }) {
           {/* Full Order History */}
           <div>
             <h4 className="font-bold text-slate-800 dark:text-slate-200 uppercase text-[10px] mb-2">
-              Full Order History ({client.orderList.length})
+              Full Order History ({client.orderList.length})<InfoTip label="Customer orders">Orders from this customer within the selected report dates. Click one to see its details.</InfoTip>
             </h4>
             <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
               {client.orderList.map((ord) => (
@@ -2742,6 +2220,7 @@ function ClientDetailModal({ client, onClose, onSelectOrder }) {
                   className="p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer flex justify-between items-center transition-colors"
                 >
                   <div>
+                    <span className="block text-slate-400 mb-1">{formatOverviewDate(ord.createdAt)}</span>
                     <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 mr-2">
                       #{ord.id.slice(0, 6).toUpperCase()}
                     </span>
@@ -2855,7 +2334,7 @@ function OrderDetailModal({ order, onClose }) {
             </div>
             <div className="flex items-center gap-2">
               <Link
-                href={`/orders?search=${order.id}`}
+                href={`/orders?orderId=${encodeURIComponent(order.id)}`}
                 className="px-3.5 py-1.5 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
               >
                 <span>Manage in Orders</span>
@@ -2943,13 +2422,16 @@ function SortableHeader({
 
   return (
     <th
+      tabIndex={0}
+      aria-sort={isActive ? (direction === "asc" ? "ascending" : "descending") : "none"}
+      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSort(sortKey, defaultDir); } }}
       onClick={() => onSort(sortKey, defaultDir)}
       title={title || `Click to sort by ${label}`}
       className={`py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none transition-colors group/th ${align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
         } ${className}`}
     >
       <div className={`inline-flex items-center gap-1.5 ${alignClass} w-full`}>
-        <span>{label}</span>
+        <span>{label}</span><InfoTip label={label}>{title || overviewColumnHelp[label] || "Click the column name to sort. Click again to reverse the order."}</InfoTip>
         <span className="inline-flex items-center shrink-0">
           {isActive ? (
             direction === "asc" ? (
@@ -3055,3 +2537,50 @@ function TablePagination({ currentPage, totalItems, pageSize = 15, onPageChange 
   );
 }
 
+
+const overviewColumnHelp = {
+  "Item Code": "The product reference or SKU. Removed products keep their old order history.",
+  "Item Name": "The product name. Click it to see stock and related orders.",
+  "Client Code": "A short customer reference. Use the phone number to confirm the right customer.",
+  "Name": "Customer name. Click it to see this customer's orders.",
+  "Phone": "The customer phone number recorded on the order.",
+  "City": "The delivery city recorded on the order.",
+  "Total Profit": "Selling price minus item cost, for pieces kept after returns. Business expenses and order discounts are not deducted. Missing costs are left out.",
+  "Profit": "Selling price minus item cost, multiplied by pieces kept after returns. Losses appear as negative numbers. Missing costs are left out.",
+  "Total Revenue": "Product selling value after returned pieces. Shipping and order discounts are not included.",
+  "Order No": "The order reference. Click it to open the order details.",
+  "Client": "The customer who placed this order.",
+  "Items / SKU": "Products in this order and their references.",
+  "Qty": "The number of pieces originally ordered, before returns.",
+  "Total Price": "The current order total, including shipping and discounts. Returned items reduce this total.",
+  "Delivered": "How many orders have delivered status.",
+  "Cancelled": "How many orders were cancelled or had rejected payment.",
+  "Date": "When the business expense happened.",
+  "Category": "The type of business expense.",
+  "Title / Note": "A description of what the expense was for.",
+  "Amount": "The recorded expense in Egyptian pounds.",
+  "Total Spend": "Current order totals including shipping and discounts, excluding cancelled and rejected orders. Returns reduce these totals.",
+  "Latest order": "When this customer's most recent order was placed. Times are shown in Egypt time.",
+  "Order date": "When the order was placed. Times are shown in Egypt time.",
+  "Total Orders": "How many orders this customer placed in the selected dates.",
+  "Cost": "What one item costs your business.",
+  "Price": "The selling price of one item.",
+  "Total Sold": "Ordered pieces minus returned pieces. Cancelled orders are excluded.",
+  "Refunds": "Returned pieces or their value, as shown in this table.",
+  "Received": "Stock left now plus pieces sent in the selected dates.",
+  "Dispatched": "Pieces in shipped or delivered orders, minus returned pieces.",
+  "Status": "Where the order is now: pending, confirmed, shipping, delivered, or cancelled.",
+  "Source": "Where the order came from, such as the website or Instagram.",
+};
+function RecentTableControls({ label, value, onChange, sort, onSort }) {
+  const classes = "rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800";
+  return <div className="flex flex-wrap items-center gap-2">
+    <select aria-label={label + " date filter"} className={classes} value={value} onChange={e => onChange(e.target.value)}>
+      <option value="all">Any date</option><option value="today">Today</option><option value="7days">Last 7 days</option><option value="30days">Last 30 days</option>
+    </select>
+    <select aria-label={label + " date order"} className={classes} value={['createdAt', 'lastOrderDate'].includes(sort.key) ? sort.direction : ''} onChange={e => onSort(e.target.value)}>
+      <option value="" disabled>Choose date order</option><option value="desc">Newest first</option><option value="asc">Oldest first</option>
+    </select>
+    <InfoTip label={label + " dates"}>Choose recent dates, then newest first to see the latest activity. The date filter at the top of the page still applies.</InfoTip>
+  </div>;
+}

@@ -74,6 +74,7 @@ const request = (method = 'POST', body = {}, authenticated = true) => new Reques
 const policies = [
   ['users', 'GET', true], ['users', 'POST', true], ['users', 'PATCH', true], ['users', 'DELETE', true],
   ['users/cleanup', 'POST', true], ['refunds', 'PATCH', true], ['maintenance/archives', 'GET', true], ['maintenance/archive', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
+  ['finance/cash-entries', 'GET', true], ['finance/cash-entries', 'POST', true], ['finance/cash-entries', 'DELETE', true],
   ['finance/balances', 'GET', true], ['finance/balances', 'POST', true],
   ['products', 'POST', false], ['products/[id]', 'PATCH', false], ['products/[id]', 'DELETE', false],
   ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
@@ -154,4 +155,16 @@ test('recording a lower refund total requires an explanation', async () => {
   const response = await (await h.route('refunds')).PATCH(request('PATCH', { orderId: 'order', status: 'partial', amount: 50, method: 'cash', note: '' }));
   assert.equal(response.status, 400);
   assert.equal(h.calls.writes, 0);
+});
+
+ test('cash APIs reject malformed entries and unknown accounts without writes', async () => {
+  for (const [route, body] of [
+    ['finance/cash-entries', { kind: 'income', source: 'cash', amount: -10, requestId: 'request-123456789' }],
+    ['finance/cash-entries', { kind: 'outside', title: '', amount: 20, requestId: 'request-123456789' }],
+    ['finance/balances', { account: 'instaPay', amount: 10, expectedAmount: 0 }],
+  ]) {
+    const h = await harness();
+    const response = await (await h.route(route)).POST(request('POST', body));
+    assert.equal(response.status, 400); assert.equal(h.calls.writes, 0);
+  }
 });

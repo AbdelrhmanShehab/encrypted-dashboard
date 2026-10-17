@@ -42,3 +42,13 @@ Both repositories need deployment for the complete tracking changes to take effe
 - Storefront: `npm run test:tracking` (6 tests).
 - Storefront TypeScript: `node node_modules/typescript/bin/tsc --noEmit --incremental false`.
 - Production builds checked separately in both repositories.
+
+## Business Overview update
+
+- Net item profit uses the order selling price minus cost for each piece kept, with a visible quantity x unit profit breakdown (3 x 150 = 450 EGP). Price changes and removed products retain their order history; missing costs are called out and excluded from profit.
+- Gross sales is product price x original quantity, excluding shipping, before returns and order discounts. Returns are deducted once in reconciliation. Separate cards show business expenses, return value, and expenses plus return value. Refund payment completion remains on the Refunds page.
+- Customer and order tables include Egypt-time dates, newest/oldest sorting and recent-date filters. Excel mirrors the financial totals and includes the dates. Loading/read errors do not display misleading zero totals.
+- Cash area has only Cash, V Cash, Bank account, Shipping company, Money outside and New cash. New cash atomically increases the chosen account and saves an idempotent entry. Money outside changes no balances; Delete hides the entry while retaining its history. Balance replacement checks for stale edits and writes an audit record. Legacy stored balances are preserved.
+- Help icons explain the summary, columns, date filters, export, forms, balances and cash entries in simple language.
+- New cash APIs are admin-only. No live records were edited and no rules were deployed. Local Firebase Admin credentials are still required to exercise live financial writes. The restricted rules baseline is not a complete storefront rules replacement.
+- Validation: all 63 automated tests passed, including calculation examples, removed products, page rendering, authorization, invalid amounts, cash retries and stale balance conflicts. Final Next.js production build passed.
