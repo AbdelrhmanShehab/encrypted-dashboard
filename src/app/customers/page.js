@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useState, useEffect, useMemo } from "react";
 import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
@@ -209,7 +211,7 @@ function CustomersContent() {
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Customers</h1>
+                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Customers<InfoTip label="Customers" /></h1>
                         <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">Manage customers, view VIPs, and track purchase histories.</p>
                     </div>
 
@@ -238,25 +240,25 @@ function CustomersContent() {
                                     onClick={() => handleSort("name")}
                                 >
                                     Customer {sortField === "name" && (sortDirection === "asc" ? "↑" : "↓")}
-                                </th>
+                                <InfoTip label="Customer" /></th>
                                 <th
                                     className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
                                     onClick={() => handleSort("orderCount")}
                                 >
                                     Orders {sortField === "orderCount" && (sortDirection === "asc" ? "↑" : "↓")}
-                                </th>
+                                <InfoTip label="Orders" /></th>
                                 <th
                                     className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
                                     onClick={() => handleSort("totalSpent")}
                                 >
                                     Total Spent {sortField === "totalSpent" && (sortDirection === "asc" ? "↑" : "↓")}
-                                </th>
+                                <InfoTip label="Total Spent" /></th>
                                 <th
                                     className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
                                     onClick={() => handleSort("lastOrderDate")}
                                 >
                                     Last Order {sortField === "lastOrderDate" && (sortDirection === "asc" ? "↑" : "↓")}
-                                </th>
+                                <InfoTip label="Last Order" /></th>
                             </tr>
                         </thead>
 
@@ -350,7 +352,7 @@ function CustomerProfileModal({ customer, onClose }) {
                     {/* MODAL HEADER */}
                     <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
                         <div>
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Customer Profile</h2>
+                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Customer Profile<InfoTip label="Customer Profile" /></h2>
                             <a href={`/orders?customerKey=${encodeURIComponent(customer.key)}`} className="mt-2 inline-block text-sm font-semibold text-indigo-600 underline">View all orders for this customer</a>
                         </div>
                         <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors border border-transparent hover:border-gray-200 dark:hover:bg-gray-700 dark:hover:border-gray-600">
@@ -393,7 +395,7 @@ function CustomerProfileModal({ customer, onClose }) {
                         {/* RIGHT COL: PURCHASE HISTORY */}
                         <div className="lg:col-span-2 flex flex-col">
                             <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Purchase History</h3>
+                                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Purchase History<InfoTip label="Purchase History" /></h3>
                                 <span className="text-xs text-gray-400 font-medium">Click any order to view details</span>
                             </div>
 
@@ -402,11 +404,11 @@ function CustomerProfileModal({ customer, onClose }) {
                                     <table className="w-full text-left bg-white dark:bg-[#1a1b23]">
                                         <thead>
                                             <tr className="bg-gray-50/80 border-b border-gray-100 dark:bg-gray-800/80 dark:border-gray-700">
-                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Order ID</th>
-                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Date</th>
-                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Total</th>
-                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-center">Status</th>
-                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-right">Action</th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Order ID<InfoTip label="Order ID" /></th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Date<InfoTip label="Date" /></th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Total<InfoTip label="Total" /></th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-center">Status<InfoTip label="Status" /></th>
+                                                <th className="p-3 text-xs font-semibold text-gray-500 uppercase text-right">Action<InfoTip label="Action" /></th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">
@@ -602,7 +604,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                             <div>
                                 <h4 className="text-rose-700 font-bold dark:text-rose-300 uppercase tracking-wider text-xs">
                                     Order {order.status.replace("_", " ")}
-                                </h4>
+                                <InfoTip label="Order" /></h4>
                                 <p className="text-rose-600/80 text-xs dark:text-rose-400/80">
                                     This order has been terminated and did not complete.
                                 </p>
@@ -614,7 +616,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                         {/* LEFT COLUMN: CUSTOMER & DELIVERY INFO */}
                         <div className="space-y-6">
                             <section>
-                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Customer & Contact</h3>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Customer & Contact<InfoTip label="Customer & Contact" /></h3>
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-2 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800">
                                     <p className="font-bold text-gray-900 dark:text-white text-sm">
                                         {order.delivery?.firstName} {order.delivery?.lastName}
@@ -640,7 +642,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                             </section>
 
                             <section>
-                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Delivery Address</h3>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Delivery Address<InfoTip label="Delivery Address" /></h3>
                                 <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1">
                                     <p className="text-xs text-gray-800 dark:text-gray-300 leading-relaxed font-medium">
                                         {order.delivery?.address}
@@ -655,7 +657,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
 
                             {/* PAYMENT SUMMARY CARD */}
                             <section>
-                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Payment Info</h3>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Payment Info<InfoTip label="Payment Info" /></h3>
                                 <div
                                     className={`rounded-xl border p-4 space-y-3 ${payment.paid
                                             ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-900/20"

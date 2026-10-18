@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
@@ -75,7 +77,7 @@ function ActivityContent() {
         <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8">
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Activity Logs</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Activity Logs<InfoTip label="Activity Logs" /></h1>
                     <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">
                         Audit trail of administrative actions across the application.
                     </p>
@@ -86,10 +88,10 @@ function ActivityContent() {
                         <table className="w-full min-w-[800px] text-left border-collapse">
                             <thead>
                                 <tr className="bg-gray-50/80 border-b border-gray-100 dark:bg-gray-800/80 dark:border-gray-700">
-                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Timestamp</th>
-                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Admin User</th>
-                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Action</th>
-                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-1/2">Details</th>
+                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Timestamp<InfoTip label="Timestamp" /></th>
+                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Admin User<InfoTip label="Admin User" /></th>
+                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Action<InfoTip label="Action" /></th>
+                                    <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-1/2">Details<InfoTip label="Details" /></th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50 dark:divide-gray-800/60">

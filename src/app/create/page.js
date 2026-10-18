@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
@@ -60,12 +62,14 @@ function CreateUserContent() {
 
   return (
     <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#0d1321] rounded-lg shadow">
-      <h1 className="text-2xl font-bold mb-4">Create Employee</h1>
+      <h1 className="text-2xl font-bold mb-4">Create Employee<InfoTip label="Create Employee" /></h1>
 
       {error && <p className="text-red-500 mb-3">{error}</p>}
       {success && <p className="text-green-500 mb-3">{success}</p>}
 
+      <div className="mt-3 flex items-center gap-1"><label htmlFor="create-name" className="text-sm">Full Name</label><InfoTip label="Full Name" /></div>
       <input
+        id="create-name"
         name="name"
         placeholder="Full Name"
         className="input"
@@ -73,7 +77,9 @@ function CreateUserContent() {
         onChange={handleChange}
       />
 
+      <div className="mt-3 flex items-center gap-1"><label htmlFor="create-email" className="text-sm">Email</label><InfoTip label="Email" /></div>
       <input
+        id="create-email"
         name="email"
         placeholder="Email"
         className="input"
@@ -81,7 +87,9 @@ function CreateUserContent() {
         onChange={handleChange}
       />
 
+      <div className="mt-3 flex items-center gap-1"><label htmlFor="create-password" className="text-sm">Password</label><InfoTip label="Password" /></div>
       <input
+        id="create-password"
         name="password"
         type="password"
         placeholder="Password"
@@ -90,7 +98,9 @@ function CreateUserContent() {
         onChange={handleChange}
       />
 
+      <div className="mt-3 flex items-center gap-1"><label htmlFor="create-role" className="text-sm">Role</label><InfoTip label="Role" /></div>
       <select
+        id="create-role"
         name="role"
         className="input"
         value={form.role}

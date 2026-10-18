@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useEffect, useState, useMemo, Suspense } from "react";
 import { db } from "../../firebaseConfig";
@@ -291,7 +293,7 @@ function OffersContent() {
         <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
             {/* HEADER */}
             <div className="flex justify-between items-center mb-8">
-                <h1 className="text-2xl font-semibold">Offers & Discounts</h1>
+                <h1 className="text-2xl font-semibold">Offers & Discounts<InfoTip label="Offers & Discounts" /></h1>
                 {searchParams.get("email") && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">This sends a discount email. Checkout cannot accept codes yet. Help the customer place the order manually.</p>}
                 {role === "admin" && (
                     <button onClick={openModal} className="bg-black text-white px-6 py-2 rounded-lg">
@@ -305,12 +307,12 @@ function OffersContent() {
                 <table className="w-full min-w-[800px] text-sm text-left">
                     <thead className="bg-gray-100 text-gray-600 uppercase text-xs dark:bg-gray-800 dark:text-gray-400">
                         <tr>
-                            <th className="p-4">Name</th>
-                            <th className="p-4">Type</th>
-                            <th className="p-4">Target</th>
-                            <th className="p-4">Discount</th>
-                            <th className="p-4">Created Date</th>
-                            {role === "admin" && <th className="p-4">Actions</th>}
+                            <th className="p-4">Name<InfoTip label="Name" /></th>
+                            <th className="p-4">Type<InfoTip label="Type" /></th>
+                            <th className="p-4">Target<InfoTip label="Target" /></th>
+                            <th className="p-4">Discount<InfoTip label="Discount" /></th>
+                            <th className="p-4">Created Date<InfoTip label="Created Date" /></th>
+                            {role === "admin" && <th className="p-4">Actions<InfoTip label="Actions" /></th>}
                         </tr>
                     </thead>
                     <tbody>
@@ -342,16 +344,16 @@ function OffersContent() {
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white dark:bg-[#1a1b23] p-6 rounded-xl w-full max-w-md shadow-lg border dark:border-gray-700">
-                        <h2 className="text-xl font-semibold mb-4">Create New Offer</h2>
+                        <h2 className="text-xl font-semibold mb-4">Create New Offer<InfoTip label="Create New Offer" /></h2>
 
                         <form onSubmit={handleCreateOffer} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium mb-1">Offer Name</label>
+                                <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Offer Name</label><InfoTip label="Offer Name" /></div>
                                 <input required type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Summer Sale" className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600" />
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-1">Discount Type</label>
+                                <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Discount Type</label><InfoTip label="Discount Type" /></div>
                                 <select value={type} onChange={(e) => { setType(e.target.value); setTargetId(""); }} className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600">
                                     <option value="all">All Products</option>
                                     <option value="category">Specific Category</option>
@@ -361,7 +363,7 @@ function OffersContent() {
 
                             {type === "category" && (
                                 <div>
-                                    <label className="block text-sm font-medium mb-1">Select Category</label>
+                                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Select Category</label><InfoTip label="Select Category" /></div>
                                     <select required={type === "category"} value={targetId} onChange={(e) => setTargetId(e.target.value)} className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600">
                                         <option value="">-- Choose Category --</option>
                                         {categories.map((c) => (
@@ -373,7 +375,7 @@ function OffersContent() {
 
                             {type === "product" && (
                                 <div>
-                                    <label className="block text-sm font-medium mb-1">Select Product</label>
+                                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Select Product</label><InfoTip label="Select Product" /></div>
                                     <select required={type === "product"} value={targetId} onChange={(e) => setTargetId(e.target.value)} className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600">
                                         <option value="">-- Choose Product --</option>
                                         {products.map((p) => (
@@ -384,7 +386,7 @@ function OffersContent() {
                             )}
 
                             <div>
-                                <label className="block text-sm font-medium mb-1">Discount Percentage (%)</label>
+                                <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Discount Percentage (%)</label><InfoTip label="Discount Percentage (%)" /></div>
                                 <input required type="number" min="1" max="99" value={discountPercentage} onChange={(e) => setDiscountPercentage(e.target.value)} placeholder="20" className="w-full border p-2 rounded dark:bg-gray-800 dark:border-gray-600" />
                             </div>
 

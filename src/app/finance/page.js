@@ -2,10 +2,14 @@
 
 import { useState, useMemo } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
-import { collection, query, orderBy, limit } from "firebase/firestore";
+import { collection } from "firebase/firestore";
 import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
+import useCompleteCollection from "../../hooks/useCompleteCollection";
+import { orderFinancials, expenseAmount } from "../../utils/orderFinancials";
+import { overviewDay, overviewTimestamp, matchesOverviewDate, formatOverviewDate } from "../../utils/overviewDates";
+import InfoTip from "../../components/InfoTip";
 import RoleGuard from "../../components/RoleGuard";
 import { REVENUE_MODES, REVENUE_MODE_CONFIG, getOrderRevenue } from "../../utils/revenueUtils";
 import {
@@ -64,7 +68,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 /* ─── HELPERS ───────────────────────────────────────────── */
 function getMonthKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return overviewDay(date).slice(0, 7);
 }
 
 function getMonthLabel(key) {
@@ -95,15 +99,12 @@ function FinanceContent() {
   const [activeTab, setActiveTab] = useState("overview"); // overview | expenses
   const [revenueMode, setRevenueMode] = useState(REVENUE_MODES.GROSS);
 
-  const [ordersSnap, ordersLoading] = useCollection(
-    query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(1000))
-  );
-  const [expensesSnap, expensesLoading] = useCollection(
-    query(collection(db, "expenses"), orderBy("createdAt", "desc"), limit(1000))
-  );
-  const [productsSnap, productsLoading] = useCollection(collection(db, "products"));
-
+  const [revision, setRevision] = useState(0);
+  const [ordersSnap, ordersLoading, ordersError, orderScope] = useCompleteCollection("orders", revision);
+  const [expensesSnap, expensesLoading, expensesError, expenseScope] = useCompleteCollection("expenses", revision);
+  const [productsSnap, productsLoading, productsError] = useCollection(collection(db, "products"));
   const loading = ordersLoading || expensesLoading || productsLoading;
+  const reportError = ordersError || expensesError || productsError;
 
   // --- FILTER STATE ---
   const [dateRange, setDateRange] = useState({
@@ -116,23 +117,23 @@ function FinanceContent() {
     if (type === "all") {
       setDateRange({ start: "", end: "" });
     } else if (type === "month") {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      const start = new Date(overviewDay(now).slice(0, 7) + "-01T12:00:00Z");
       setDateRange({
-        start: start.toISOString().split("T")[0],
-        end: now.toISOString().split("T")[0],
+        start: overviewDay(start),
+        end: overviewDay(now),
       });
     } else if (type === "30days") {
       const start = new Date();
       start.setDate(now.getDate() - 30);
       setDateRange({
         start: start.toISOString().split("T")[0],
-        end: now.toISOString().split("T")[0],
+        end: overviewDay(now),
       });
     } else if (type === "year") {
       const start = new Date(now.getFullYear(), 0, 1);
       setDateRange({
         start: start.toISOString().split("T")[0],
-        end: now.toISOString().split("T")[0],
+        end: overviewDay(now),
       });
     }
   };
@@ -156,71 +157,40 @@ function FinanceContent() {
     });
 
     // Parse orders
-    const orders = ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const orders = ordersSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
     const validOrders = orders.filter(
       (o) => o.status !== "cancelled" && o.status !== "payment_rejected"
     );
 
-    // Revenue helpers
-    const getOrderDate = (o) =>
-      o.createdAt?.toDate ? o.createdAt.toDate() : new Date(o.createdAt?.seconds * 1000 || 0);
-
-    // Filter by date range
-    const filterByRange = (items, dateGetter) => {
-      if (!dateRange.start && !dateRange.end) return items;
-      return items.filter(item => {
-        const d = dateGetter(item);
-        const dStr = d.toISOString().split("T")[0];
-        if (dateRange.start && dStr < dateRange.start) return false;
-        if (dateRange.end && dStr > dateRange.end) return false;
-        return true;
-      });
-    };
-
+    const getOrderDate = o => new Date(overviewTimestamp(o.createdAt) ?? 0);
+    const filterByRange = (items, dateGetter) => items.filter(item => matchesOverviewDate(dateGetter(item), "custom", dateRange));
     const filteredOrders = filterByRange(validOrders, getOrderDate);
 
     // --- REAL REVENUE CALCULATION (FOR PERIOD) ---
-    const collectionsOnline = filteredOrders
-      .filter(o => o.payment?.paid && o.payment?.method === "online")
-      .reduce((s, o) => {
-        const dep = o.payment?.depositAmount || 0;
-        const fin = o.payment?.fullyPaid ? ((o.totals?.total || 0) - dep) : 0;
-        return s + dep + fin;
-      }, 0);
-
-    const collectionsCash = filteredOrders
-      .filter(o => o.payment?.paid && o.payment?.method !== "online")
-      .reduce((s, o) => {
-        const dep = o.payment?.depositAmount || 0;
-        const fin = o.payment?.fullyPaid ? ((o.totals?.total || 0) - dep) : 0;
-        return s + dep + fin;
-      }, 0);
-
-    const depositsReceived = filteredOrders
-      .filter((o) => o.payment?.paid)
-      .reduce((s, o) => s + (o.payment?.depositAmount || 0), 0);
-
+    const allFilteredOrders = filterByRange(orders, o => o.createdAt);
+    const financials = allFilteredOrders.map(order => ({ order, values: orderFinancials(order, productCostMap) }));
+    const collectionsOnline = financials.filter(row => row.order.payment?.method === "online").reduce((sum, row) => sum + row.values.collectedCash, 0);
+    const collectionsCash = financials.filter(row => row.order.payment?.method !== "online").reduce((sum, row) => sum + row.values.collectedCash, 0);
+    const depositsReceived = financials.filter(row => row.order.payment?.paid && !row.order.payment?.fullyPaid).reduce((sum, row) => sum + row.values.receivedCash, 0);
     const realRevenueCollected = collectionsOnline + collectionsCash;
-
-    const cashPending = filteredOrders
-      .filter((o) => o.status === "delivered" && !o.payment?.fullyPaid)
-      .reduce((s, o) => s + ((o.totals?.total || 0) - (o.payment?.depositAmount || 0)), 0);
-
+    const cashPending = financials.filter(row => row.order.status === "delivered").reduce((sum, row) => sum + row.values.outstandingCash, 0);
+    const reconciliationRows = financials.filter(row => row.values.issues.length).map(row => ({ id: row.order.id, issues: row.values.issues, recordedSubtotal: row.order.totals?.subtotal ?? null, rebuiltProductSales: row.values.netSales, rebuiltTotal: row.values.expectedTotal, collectionEstimated: row.values.estimatedCollections }));
+    const reconciliationCount = reconciliationRows.length;
     // Revenue per month (last 6)
     const revenueByMonth = {};
     last6Keys.forEach((k) => (revenueByMonth[k] = 0));
     validOrders.forEach((o) => {
       const k = getMonthKey(getOrderDate(o));
       if (revenueByMonth[k] !== undefined) {
-        revenueByMonth[k] += o.totals?.total || 0;
+        revenueByMonth[k] += getOrderRevenue(o, REVENUE_MODES.GROSS, productCostMap);
       }
     });
 
     // Parse expenses
-    const expensesRaw = expensesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    const filteredExpenses = filterByRange(expensesRaw, (e) => new Date(e.date));
+    const expensesRaw = expensesSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    const filteredExpenses = filterByRange(expensesRaw, e => e.date);
 
-    const totalExpensesPeriod = filteredExpenses.reduce((s, e) => s + (e.cost || 0), 0);
+    const totalExpensesPeriod = filteredExpenses.reduce((s, e) => s + expenseAmount(e), 0);
     const profitPeriod = realRevenueCollected - totalExpensesPeriod;
 
     // Expenses per month (last 6)
@@ -230,7 +200,7 @@ function FinanceContent() {
       if (!e.date) return;
       const k = e.date.slice(0, 7); // YYYY-MM
       if (expensesByMonth[k] !== undefined) {
-        expensesByMonth[k] += e.cost || 0;
+        expensesByMonth[k] += expenseAmount(e);
       }
     });
 
@@ -243,9 +213,9 @@ function FinanceContent() {
     // ── MODE-BASED REVENUE ────────────────────────────────────────
     // modeRevenuePeriod uses filteredOrders (respects date picker)
     const modeRevenuePeriod = filteredOrders.reduce(
-      (s, o) => s + getOrderRevenue(o, revenueMode), 0
+      (s, o) => s + getOrderRevenue(o, revenueMode, productCostMap), 0
     );
-    const modeProfitPeriod = modeRevenuePeriod - totalExpensesPeriod;
+    const modeProfitPeriod = filteredOrders.reduce((sum, order) => sum + getOrderRevenue(order, REVENUE_MODES.OPERATIONAL, productCostMap), 0) - totalExpensesPeriod;
 
     // modeRevenueByMonth uses validOrders for the last-6-month chart
     const modeRevenueByMonth = {};
@@ -253,18 +223,18 @@ function FinanceContent() {
     validOrders.forEach((o) => {
       const k = getMonthKey(getOrderDate(o));
       if (modeRevenueByMonth[k] !== undefined)
-        modeRevenueByMonth[k] += getOrderRevenue(o, revenueMode);
+        modeRevenueByMonth[k] += getOrderRevenue(o, revenueMode, productCostMap);
     });
 
     const modeProfitByMonth = {};
     last6Keys.forEach((k) => {
-      modeProfitByMonth[k] = (modeRevenueByMonth[k] || 0) - (expensesByMonth[k] || 0);
+      modeProfitByMonth[k] = validOrders.filter(order => getMonthKey(getOrderDate(order)) === k).reduce((sum, order) => sum + getOrderRevenue(order, REVENUE_MODES.OPERATIONAL, productCostMap), 0) - (expensesByMonth[k] || 0);
     });
 
     // Expense distribution by category
     const expenseByCategory = {};
     filteredExpenses.forEach((e) => {
-      expenseByCategory[e.category] = (expenseByCategory[e.category] || 0) + (e.cost || 0);
+      expenseByCategory[e.category] = (expenseByCategory[e.category] || 0) + expenseAmount(e);
     });
 
     // Monthly reports last 6
@@ -285,87 +255,23 @@ function FinanceContent() {
       profit: modeProfitByMonth[k] || 0,
     }));
 
-    // --- DAILY ACTIVITY (TODAY) ---
-    const localTodayStr = new Date(new Date().getTime() - (new Date().getTimezoneOffset() * 60000)).toISOString().split("T")[0];
-    const startOfToday = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
-
-    const getTimestamp = (val, fallback) => {
-      if (!val) return fallback;
-      if (typeof val?.getTime === 'function') return val.getTime();
-      if (typeof val?.toDate === 'function') return val.toDate().getTime();
-      if (val?.seconds) return val.seconds * 1000;
-      if (typeof val === 'string' || typeof val === 'number') return new Date(val).getTime();
-      return fallback;
-    };
-
+    const localTodayStr = overviewDay(new Date());
     const todaysActivity = [];
-
-    validOrders.forEach(o => {
-      const createdT = getOrderDate(o).getTime();
-      const updatedT = getTimestamp(o.updatedAt, createdT);
-
-      const paidT = getTimestamp(o.payment?.paidAt, updatedT);
-      const fullyPaidT = getTimestamp(o.payment?.fullyPaidAt, updatedT);
-
-      const depAmt = o.payment?.depositAmount || 0;
-      const method = o.payment?.method === "online" ? "online" : "cash";
-
-      if (o.payment?.paid) {
-        if (depAmt > 0) {
-          // For old orders without paidAt, fall back to createdT so old deposits don't reappear on status updates.
-          const actualDepositTime = o.payment?.paidAt ? paidT : createdT;
-          if (actualDepositTime >= startOfToday) {
-            todaysActivity.push({
-              id: `dep_${o.id}`,
-              time: actualDepositTime,
-              type: 'deposit',
-              method: method,
-              title: `Deposit: Order #${o.orderId || o.id.slice(0, 6).toUpperCase()}`,
-              amount: depAmt,
-              icon: method === "online" ? '💳' : '⬇️',
-              iconColorClass: method === "online" ? "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400" : "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400",
-              textColorClass: method === "online" ? "text-purple-600 dark:text-purple-400" : "text-emerald-600 dark:text-emerald-400"
-            });
-          }
-        } else if (!o.payment?.fullyPaid) {
-          // NO deposit, but marked paid (e.g. COD total collected via "Confirm Cash")
-          // We show it as full money received
-          if (paidT >= startOfToday) {
-            todaysActivity.push({
-              id: `full_cash_${o.id}`,
-              time: paidT,
-              type: 'final',
-              method: method,
-              title: `Payment Received: Order #${o.orderId || o.id.slice(0, 6).toUpperCase()}`,
-              amount: o.totals?.total || 0,
-              icon: method === "online" ? '💳' : '✅',
-              iconColorClass: method === "online" ? "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400" : "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400",
-              textColorClass: method === "online" ? "text-purple-600 dark:text-purple-400" : "text-indigo-600 dark:text-indigo-400"
-            });
-          }
-        }
-      }
-
-      // Final payment explicitly collected (by Confirm Total Collected)
-      if (o.payment?.fullyPaid) {
-        const finalBalance = (o.totals?.total || 0) - depAmt;
-        // For old orders without fullyPaidAt, fall back to updatedT.
-        const actualFinalTime = o.payment?.fullyPaidAt ? fullyPaidT : updatedT;
-
-        if (finalBalance > 0 && actualFinalTime >= startOfToday) {
-          todaysActivity.push({
-            id: `fin_${o.id}`,
-            time: actualFinalTime,
-            type: 'final',
-            method: method,
-            title: `Final Payment: Order #${o.orderId || o.id.slice(0, 6).toUpperCase()}`,
-            amount: finalBalance,
-            icon: method === "online" ? '💳' : '✅',
-            iconColorClass: method === "online" ? "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400" : "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400",
-            textColorClass: method === "online" ? "text-purple-600 dark:text-purple-400" : "text-indigo-600 dark:text-indigo-400"
-          });
-        }
-      }
+    orders.forEach(order => {
+      const values = orderFinancials(order, productCostMap), payment = order.payment || {};
+      const method = payment.method === "online" ? "online" : "cash";
+      const add = (id, amount, timestamp, title, expense = false) => {
+        if (!amount || overviewDay(timestamp) !== localTodayStr) return;
+        todaysActivity.push({ id, time: overviewTimestamp(timestamp) || 0, type: expense ? "expense" : "final", method, title, amount, icon: expense ? "-" : "+", iconColorClass: expense ? "bg-rose-100 text-rose-600" : "bg-emerald-100 text-emerald-600", textColorClass: expense ? "text-rose-600" : "text-emerald-600" });
+      };
+      const deposit = Math.min(values.receivedCash, Number(payment.depositAmount) || 0);
+      if (payment.fullyPaid || payment.wasFullyPaidBeforeCancellation) {
+        if (payment.paidAt && payment.fullyPaidAt && overviewTimestamp(payment.paidAt) !== overviewTimestamp(payment.fullyPaidAt)) {
+          add('deposit_' + order.id, deposit, payment.paidAt, 'Deposit: ' + order.id);
+          add('final_' + order.id, values.receivedCash - deposit, payment.fullyPaidAt, 'Final payment: ' + order.id);
+        } else add('collected_' + order.id, values.receivedCash, payment.fullyPaidAt || payment.paidAt, 'Payment received: ' + order.id);
+      } else if (payment.paid || payment.wasPaidBeforeCancellation) add('deposit_' + order.id, values.receivedCash, payment.paidAt, 'Deposit: ' + order.id);
+      add('refund_' + order.id, -values.refundsPaid, order.refund?.updatedAt, 'Refund paid: ' + order.id, true);
     });
 
     expensesRaw.forEach(e => {
@@ -376,7 +282,7 @@ function FinanceContent() {
           time: time,
           type: 'expense',
           title: `Expense: ${e.title || e.category}`,
-          amount: -(e.cost || 0),
+          amount: -expenseAmount(e),
           icon: '💸',
           iconColorClass: "bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400",
           textColorClass: "text-rose-600 dark:text-rose-400"
@@ -400,6 +306,8 @@ function FinanceContent() {
         todaysTotalCashIn,
         todaysTotalOut,
         todaysNet,
+        reconciliationRows,
+        reconciliationCount,
         realRevenueCollected,
         collectionsOnline,
         collectionsCash,
@@ -559,7 +467,7 @@ function FinanceContent() {
             <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-3">
               <span className="p-2 bg-emerald-600 rounded-xl text-white text-xl">💰</span>
               Finance
-            </h1>
+            <InfoTip label="💰 Finance" /></h1>
             <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">
               Revenue, expenses, and profit — all in one place.
             </p>
@@ -568,7 +476,7 @@ function FinanceContent() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm flex-1 max-w-4xl">
             <div className="grid grid-cols-2 gap-3 w-full sm:w-auto">
               <div>
-                <label className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Start Date</label>
+                <div className="flex items-center gap-1"><label className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Start Date</label><InfoTip label="Start Date" /></div>
                 <input
                   type="date"
                   value={dateRange.start}
@@ -577,7 +485,7 @@ function FinanceContent() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-bold uppercase text-gray-400 block mb-1">End Date</label>
+                <div className="flex items-center gap-1"><label className="text-[10px] font-bold uppercase text-gray-400 block mb-1">End Date</label><InfoTip label="End Date" /></div>
                 <input
                   type="date"
                   value={dateRange.end}
@@ -596,7 +504,7 @@ function FinanceContent() {
 
             {/* REVENUE MODE SELECTOR */}
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold uppercase text-gray-400">Revenue Type</label>
+              <div className="flex items-center gap-1"><label className="text-[10px] font-bold uppercase text-gray-400">Revenue Type</label><InfoTip label="Revenue Type" /></div>
               <div className="relative">
                 <select
                   value={revenueMode}
@@ -633,7 +541,15 @@ function FinanceContent() {
           </div>
         </header>
 
-        {loading ? (
+        <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">
+          <strong>Reporting scope</strong><InfoTip label="Complete finance report">Every order and expense is read in pages until the last page. Totals stay hidden while loading or if a page fails. Date filters use Egypt time: order creation date for sales and expense date for costs. Cash is attributed to these orders, not a bank statement. Charts show the last six months. Refresh to include recent changes.</InfoTip>
+          <p>{loading ? "Loading complete history... " : "Complete history loaded: "}{orderScope.count} orders, {expenseScope.count} expenses.</p>
+          {!loading && !reportError && <p>Selected dates: {dateRange.start || "First record"} to {dateRange.end || "Today"}. Loaded: {formatOverviewDate(orderScope.loadedAt)}.</p>}
+          {metrics?.reconciliationCount > 0 && <p className="mt-2 text-amber-800">{metrics.reconciliationCount} orders need historical review (missing costs, estimated collections, or stored totals that differ).<InfoTip label="Historical reconciliation">Reports rebuild sales from the items so returns are deducted once. Old records are preserved. Collection flags without a recorded amount are estimates; verify them against actual payments before treating them as settled cash.</InfoTip></p>}
+          {!loading && !reportError && metrics?.reconciliationRows?.length > 0 && <details className="mt-3"><summary className="cursor-pointer font-bold">Review historical differences</summary><div className="max-h-72 overflow-auto mt-2"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Order<InfoTip label="Order" /></th><th className="p-2">Needs review<InfoTip label="Needs review" /></th><th className="p-2">Rebuilt total (EGP)<InfoTip label="Rebuilt total (EGP)" /></th></tr></thead><tbody>{metrics.reconciliationRows.map(row => <tr key={row.id}><td className="p-2"><Link className="underline" href={'/orders?orderId=' + encodeURIComponent(row.id)}>{row.id}</Link></td><td className="p-2">{row.issues.map(issue => ({ missing_cost: 'Missing item cost: profit excludes affected pieces', current_cost_estimate: 'Current catalogue cost used: verify historical cost', legacy_collection_estimate: 'Old payment flags: confirm cash amount', subtotal_mismatch: 'Stored subtotal differs', total_mismatch: 'Stored total differs' })[issue]).join('; ')}</td><td className="p-2">{row.rebuiltTotal.toLocaleString()}</td></tr>)}</tbody></table></div></details>}
+          <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="mt-2 underline disabled:opacity-50">Refresh complete report</button>
+        </div>
+        {reportError ? <p role="alert" className="rounded-xl bg-rose-50 p-5 text-rose-700">The complete report could not be loaded. Refresh to try again. Partial totals are hidden.</p> : loading ? (
           <div className="flex flex-col items-center justify-center py-32 gap-3">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600" />
             <p className="text-gray-400 text-sm">Loading financial data…</p>
@@ -651,13 +567,13 @@ function FinanceContent() {
               />
               <KpiCard label="Online Collected" value={metrics?.collectionsOnline} color="purple" icon="💳" note="Total from Instapay" />
               <KpiCard label="Cash Collected" value={metrics?.collectionsCash} color="emerald" icon="💵" note="Total from COD/Deposits" />
-              <KpiCard label="Net Profit" value={metrics?.modeProfitPeriod} color={(metrics?.modeProfitPeriod || 0) >= 0 ? "emerald" : "rose"} icon="📊" note={`Expenses: ${(metrics?.totalExpensesPeriod || 0).toLocaleString()} EGP`} />
+              <KpiCard label="Net Profit" value={metrics?.modeProfitPeriod} color={(metrics?.modeProfitPeriod || 0) >= 0 ? "emerald" : "rose"} icon="📊" note={`After returns, discounts, product costs and expenses (${(metrics?.totalExpensesPeriod || 0).toLocaleString()} EGP). Missing costs need review.`} />
             </div>
 
             {/* PERIOD SUMMARY BANNER */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xs font-black uppercase tracking-widest text-gray-400">Selected Period Summary</h2>
+                <h2 className="text-xs font-black uppercase tracking-widest text-gray-400">Selected Period Summary<InfoTip label="Selected Period Summary" /></h2>
                 <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
                   {REVENUE_MODE_CONFIG[revenueMode].icon} {REVENUE_MODE_CONFIG[revenueMode].shortLabel}
                 </span>
@@ -679,7 +595,7 @@ function FinanceContent() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
               {/* Revenue over time */}
               <div className="lg:col-span-2 bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
-                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Revenue Over Time</h3>
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Revenue Over Time<InfoTip label="Revenue Over Time" /></h3>
                 <p className="text-xs text-gray-400 mb-4">Last 6 months · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
                 <div className="h-64">
                   {revenueChartData ? (
@@ -692,7 +608,7 @@ function FinanceContent() {
 
               {/* Expense distribution */}
               <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
-                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Expense Distribution</h3>
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Expense Distribution<InfoTip label="Expense Distribution" /></h3>
                 <p className="text-xs text-gray-400 mb-4">By category</p>
                 <div className="h-64">
                   {expensePieData ? (
@@ -706,7 +622,7 @@ function FinanceContent() {
 
             {/* Profit Trend */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
-              <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Profit Trend</h3>
+              <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Profit Trend<InfoTip label="Profit Trend" /></h3>
               <p className="text-xs text-gray-400 mb-4">Last 6 months — green = profit, red = loss · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
               <div className="h-56">
                 {profitChartData ? (
@@ -720,7 +636,7 @@ function FinanceContent() {
             {/* MONTHLY REPORTS */}
             <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm mb-8">
               <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-gray-800 dark:text-white">Monthly Reports</h3>
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white">Monthly Reports<InfoTip label="Monthly Reports" /></h3>
                 <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
                   {REVENUE_MODE_CONFIG[revenueMode].icon} {REVENUE_MODE_CONFIG[revenueMode].shortLabel}
                 </span>
@@ -729,10 +645,10 @@ function FinanceContent() {
                 <table className="w-full min-w-[500px] text-left">
                   <thead>
                     <tr className="bg-gray-50/80 dark:bg-gray-800/50">
-                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Month</th>
+                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Month<InfoTip label="Month" /></th>
                       <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Revenue ({REVENUE_MODE_CONFIG[revenueMode].shortLabel})</th>
-                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Expenses</th>
-                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Net Profit</th>
+                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Expenses<InfoTip label="Expenses" /></th>
+                      <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Net Profit<InfoTip label="Net Profit" /></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
@@ -756,7 +672,7 @@ function FinanceContent() {
             {/* SMART INSIGHTS */}
             {insights.length > 0 && (
               <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm mb-8">
-                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-4">💡 Smart Insights</h3>
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-4">💡 Smart Insights<InfoTip label="💡 Smart Insights" /></h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {insights.map((ins, i) => (
                     <div key={i} className={`flex items-start gap-3 p-4 rounded-xl border text-sm font-medium ${insightColors[ins.color]}`}>
@@ -869,7 +785,7 @@ function KpiCard({ label, value, color, icon, note }) {
         <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${colorMap[color] || colorMap.indigo} flex items-center justify-center text-base`}>
           {icon}
         </div>
-        <p className="text-xs font-bold uppercase tracking-wider text-gray-400">{label}</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-400">{label}<InfoTip label={label} /></p>
       </div>
       <p className="text-2xl font-extrabold text-gray-900 dark:text-white">
         {(value ?? 0).toLocaleString()}
@@ -889,7 +805,7 @@ function SummaryFigure({ label, value, color }) {
   };
   return (
     <div className="px-6 text-center first:pl-0 last:pr-0">
-      <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">{label}</p>
+      <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">{label}<InfoTip label={label} /></p>
       <p className={`text-2xl font-extrabold ${colorMap[color]}`}>
         {(value ?? 0).toLocaleString()}
         <span className="text-sm ml-1 font-semibold text-gray-400">EGP</span>
@@ -903,7 +819,7 @@ function EmptyChart({ label }) {
   return (
     <div className="h-full flex flex-col items-center justify-center gap-2 text-gray-400">
       <span className="text-3xl">📭</span>
-      <p className="text-sm">{label}</p>
+      <p className="text-sm">{label}<InfoTip label={label} /></p>
     </div>
   );
 }
@@ -958,11 +874,11 @@ function ExpenseManager({ expenses, user, deletingId, onDelete, onAdd }) {
             <table className="w-full min-w-[640px] text-left">
               <thead>
                 <tr className="bg-gray-50/80 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Title</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Category</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Cost</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Date</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Note</th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Title<InfoTip label="Title" /></th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Category<InfoTip label="Category" /></th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500 text-right">Cost<InfoTip label="Cost" /></th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Date<InfoTip label="Date" /></th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-wider text-gray-500">Note<InfoTip label="Note" /></th>
                   <th className="px-5 py-3"></th>
                 </tr>
               </thead>
@@ -1072,7 +988,7 @@ function AddExpenseModal({ user, onClose }) {
       <div className="bg-white dark:bg-[#1a1b23] border dark:border-gray-800 w-full max-w-md rounded-2xl shadow-2xl animate-in fade-in zoom-in duration-200">
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-          <h2 className="text-lg font-bold dark:text-white">Add Expense</h2>
+          <h2 className="text-lg font-bold dark:text-white">Add Expense<InfoTip label="Add Expense" /></h2>
           <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors">
             <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
@@ -1083,7 +999,7 @@ function AddExpenseModal({ user, onClose }) {
           {error && <p className="text-sm text-rose-600 bg-rose-50 dark:bg-rose-900/20 px-3 py-2 rounded-lg">{error}</p>}
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Title *</label>
+            <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Title *</label><InfoTip label="Title *" /></div>
             <input
               type="text"
               placeholder="e.g. Facebook Ads"
@@ -1095,7 +1011,7 @@ function AddExpenseModal({ user, onClose }) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Category *</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Category *</label><InfoTip label="Category *" /></div>
               <select
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
@@ -1105,7 +1021,7 @@ function AddExpenseModal({ user, onClose }) {
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Cost (EGP) *</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Cost (EGP) *</label><InfoTip label="Cost (EGP) *" /></div>
               <input
                 type="number"
                 placeholder="0"
@@ -1119,7 +1035,7 @@ function AddExpenseModal({ user, onClose }) {
           </div>
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Date *</label>
+            <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Date *</label><InfoTip label="Date *" /></div>
             <input
               type="date"
               value={form.date}

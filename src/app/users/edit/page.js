@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../../components/InfoTip";
+
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -76,14 +78,14 @@ function EditUserContent() {
 
     return (
         <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#0d1321] rounded-lg shadow mt-10">
-            <h1 className="text-2xl font-bold mb-6">Edit User</h1>
+            <h1 className="text-2xl font-bold mb-6">Edit User<InfoTip label="Edit User" /></h1>
 
             {error && <p className="text-red-500 mb-3">{error}</p>}
             {success && <p className="text-green-500 mb-3">{success}</p>}
 
             <div className="space-y-4">
                 <div>
-                    <label className="block text-sm font-medium mb-1">Email (Read-only)</label>
+                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Email (Read-only)</label><InfoTip label="Email (Read-only)" /></div>
                     <input
                         className="w-full px-4 py-2 rounded-md border bg-gray-100 dark:bg-gray-800 cursor-not-allowed"
                         value={selectedUser.email}
@@ -92,7 +94,7 @@ function EditUserContent() {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium mb-1">Full Name</label>
+                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Full Name</label><InfoTip label="Full Name" /></div>
                     <input
                         name="name"
                         placeholder="Full Name"
@@ -103,7 +105,7 @@ function EditUserContent() {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium mb-1">Role</label>
+                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Role</label><InfoTip label="Role" /></div>
                     <select
                         name="role"
                         className="w-full px-4 py-2 rounded-md border dark:bg-[#1a1b23] dark:border-gray-600"
@@ -117,7 +119,7 @@ function EditUserContent() {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium mb-1">Status</label>
+                    <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Status</label><InfoTip label="Status" /></div>
                     <select
                         name="status"
                         className="w-full px-4 py-2 rounded-md border dark:bg-[#1a1b23] dark:border-gray-600"

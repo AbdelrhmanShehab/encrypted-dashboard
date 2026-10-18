@@ -551,7 +551,7 @@ function BusinessOverviewContent() {
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Data Tables View
-              </h3>
+              <InfoTip label="Data Tables View" /></h3>
               <p className="text-xs text-slate-400">
                 Select which business area table to display
               </p>
@@ -1069,7 +1069,7 @@ function BusinessOverviewContent() {
                   <SortableHeader label="Category" sortKey="category" currentSort={expenseSort} onSort={handleExpenseSort} defaultDir="asc" className="px-4" />
                   <SortableHeader label="Title / Note" sortKey="title" currentSort={expenseSort} onSort={handleExpenseSort} defaultDir="asc" className="px-4" />
                   <SortableHeader label="Amount" sortKey="cost" currentSort={expenseSort} onSort={handleExpenseSort} align="right" className="px-4" />
-                  <th className="py-3 px-4 text-right no-print">Action</th>
+                  <th className="py-3 px-4 text-right no-print">Action<InfoTip label="Action" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -1482,9 +1482,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Customer Name <span className="text-rose-500">*</span>
-                </label>
+                </label><InfoTip label="Customer Name *" /></div>
                 <input
                   type="text"
                   required
@@ -1497,9 +1497,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300">
                     Phone Number (Egypt) <span className="text-rose-500">*</span>
-                  </label>
+                  </label><InfoTip label="Phone Number (Egypt) *" /></div>
                   {clientPhone && (
                     <span className={`text-[10px] font-bold ${phoneValidation.isValid ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
                       {phoneValidation.isValid ? `✓ Valid (${phoneValidation.normalized})` : "✕ Invalid"}
@@ -1529,9 +1529,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   City / Governorate <span className="text-rose-500">*</span>
-                </label>
+                </label><InfoTip label="City / Governorate *" /></div>
                 <input
                   type="text"
                   required
@@ -1558,9 +1558,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Street Address, Building & Apt <span className="text-rose-500">*</span>
-                </label>
+                </label><InfoTip label="Street Address, Building & Apt *" /></div>
                 <input
                   type="text"
                   required
@@ -1661,9 +1661,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                       {/* Variant Selector or Custom Title */}
                       {item.isCustom ? (
                         <div className="sm:col-span-6">
-                          <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                             Custom Item Title <span className="text-rose-500">*</span>
-                          </label>
+                          </label><InfoTip label="Custom Item Title *" /></div>
                           <input
                             type="text"
                             required
@@ -1708,9 +1708,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                     {/* Pricing & Quantity Row */}
                     <div className="grid grid-cols-3 gap-3 pt-1">
                       <div>
-                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                        <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                           Unit Price (EGP) <span className="text-rose-500">*</span>
-                        </label>
+                        </label><InfoTip label="Unit Price (EGP) *" /></div>
                         <input
                           type="number"
                           min="0"
@@ -1723,9 +1723,9 @@ function QuickManualOrderModal({ products = [], onClose }) {
                       </div>
 
                       <div>
-                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                        <div className="flex items-center gap-1"><label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                           Quantity <span className="text-rose-500">*</span>
-                        </label>
+                        </label><InfoTip label="Quantity *" /></div>
                         <div className="flex items-center">
                           <button
                             type="button"
@@ -2126,7 +2126,7 @@ function ItemDetailModal({ item, onClose }) {
           {/* Variants Stock Breakdown */}
           {item.variants && item.variants.length > 0 && (
             <div>
-              <h4 className="font-bold text-slate-800 dark:text-slate-200 uppercase text-[10px] mb-2">Variants Stock</h4>
+              <h4 className="font-bold text-slate-800 dark:text-slate-200 uppercase text-[10px] mb-2">Variants Stock<InfoTip label="Variants Stock" /></h4>
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 {item.variants.map((v, i) => (
                   <div key={i} className="p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">

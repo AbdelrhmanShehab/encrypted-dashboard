@@ -1,3 +1,4 @@
+import { orderFinancials } from "./orderFinancials.js";
 import { overviewItem, overviewSales, roundMoney } from "./overviewFinance.js";
 import { customerKeyForOrder } from "./customerIdentity.js";
 import { overviewTimestamp, formatOverviewDate } from "./overviewDates.js";
@@ -197,7 +198,7 @@ export function calculateClientMetrics(orders = [], productCostMap = {}) {
 
     // Spend & Profit
     if (!isCancelled) {
-      const orderTotal = Number(order.totals?.total) || 0;
+      const orderTotal = orderFinancials(order, productCostMap).expectedTotal;
       c.totalSpend += orderTotal;
 
       let orderProfit = 0;
@@ -214,7 +215,7 @@ export function calculateClientMetrics(orders = [], productCostMap = {}) {
         orderRefundVal += retQty * itemPrice;
       });
 
-      c.totalProfit += orderProfit;
+      c.totalProfit += orderFinancials(order, productCostMap).itemMargin;
       c.totalRefunds += orderRefundVal;
     }
 
@@ -264,8 +265,8 @@ export function normalizeOrderForOverview(order, productCostMap = {}) {
     clientCode,
     items,
     quantity: totalQty,
-    totalPrice: Number(order.totals?.total) || 0,
-    profit: roundMoney(orderProfit),
+    totalPrice: orderFinancials(order, productCostMap).expectedTotal,
+    profit: orderFinancials(order, productCostMap).itemMargin,
     refundValue: totalRefundValue,
     status: order.status || 'pending',
     source: isManual ? (order.source || 'Manual') : 'Website',

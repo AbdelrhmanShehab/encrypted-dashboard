@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 import { useState, useEffect } from "react";
 
 import Image from "next/image";
@@ -128,7 +130,7 @@ function UserContent() {
     <div className="mb-8">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold dark:text-white px-2">
-          {title} <span className="text-sm font-normal text-gray-500 ml-2">({data.length})</span>
+          {title}<InfoTip label={title} /> <span className="text-sm font-normal text-gray-500 ml-2">({data.length})</span>
         </h2>
       </div>
       <div className="w-full bg-white rounded-xl overflow-x-auto shadow-sm dark:bg-[#1a1b23] dark:border dark:border-gray-800">
@@ -142,7 +144,7 @@ function UserContent() {
                     onClick={() => handleSort(field)}
                     className="py-3 px-4 text-center whitespace-nowrap cursor-pointer"
                   >
-                    {field}
+                    {field}<InfoTip label={field} />
                     <Image
                       src={sortIcon}
                       className={`inline-block ml-2 cursor-pointer dark:invert dark:brightness-200 ${sortField === field ? "opacity-100" : "opacity-50"
@@ -155,7 +157,7 @@ function UserContent() {
                 ))}
                 <th className="py-3 px-4 text-center whitespace-nowrap">
                   Actions
-                </th>
+                <InfoTip label="Actions" /></th>
               </tr>
             </thead>
             <tbody className="text-center dark:bg-[#1a1b23]">

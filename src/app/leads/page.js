@@ -136,10 +136,10 @@ function LeadsContent() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800/50 dark:border-gray-700">
-                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Lead / Customer</th>
-                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Product Interest</th>
-                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Intensity</th>
-                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Last Active</th>
+                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Lead / Customer<InfoTip label="Lead / Customer" /></th>
+                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Product Interest<InfoTip label="Product Interest" /></th>
+                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Intensity<InfoTip label="Intensity" /></th>
+                                <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Last Active<InfoTip label="Last Active" /></th>
                                 <th className="p-4 text-xs font-bold text-gray-400 uppercase tracking-widest text-center">Action<InfoTip label="Send offer">Email this customer a discount offer. Checkout does not accept codes yet, so staff must help them place the order.</InfoTip></th>
                             </tr>
                         </thead>

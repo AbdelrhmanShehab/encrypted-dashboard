@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "./InfoTip";
+
 import Image from "next/image";
 import darkmode from "../../public/icons/dark-mode-icon.svg";
 import lightmode from "../../public/icons/light-mode-icon.svg";
@@ -212,7 +214,7 @@ const Header = memo(function Header({ toggleSidebar }) {
                   />
                   <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 py-2 z-10 animate-in fade-in slide-in-from-top-2 duration-200">
                     <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
-                      <h3 className="font-bold text-gray-900 dark:text-white">Recent Orders</h3>
+                      <h3 className="font-bold text-gray-900 dark:text-white">Recent Orders<InfoTip label="Recent Orders" /></h3>
                       {pendingCount > 0 && <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">{pendingCount} New</span>}
                     </div>
                     <div className="max-h-96 overflow-y-auto">

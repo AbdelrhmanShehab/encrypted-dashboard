@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useEffect, useState, useMemo } from "react";
 import { db, storage } from "../../firebaseConfig";
@@ -202,7 +204,7 @@ function CreateProductContent() {
 
   return (
     <div className="max-w-4xl mx-auto p-4 md:p-8 bg-white rounded-2xl shadow-lg">
-      <h1 className="text-3xl font-bold mb-6">Create Product</h1>
+      <h1 className="text-3xl font-bold mb-6">Create Product<InfoTip label="Create Product" /></h1>
 
       {error && (
         <div className="bg-red-100 text-red-700 p-3 rounded mb-4">
@@ -211,7 +213,9 @@ function CreateProductContent() {
       )}
 
       {/* TITLE */}
+      <div className="flex items-center gap-1"><label htmlFor="new-product-Title" className="text-sm">Title</label><InfoTip label="Title" /></div>
       <input
+        id="new-product-Title"
         placeholder="Title"
         className="w-full border p-3 rounded mb-4"
         value={form.title}
@@ -219,13 +223,16 @@ function CreateProductContent() {
       />
 
       {/* DESCRIPTION */}
+      <div className="flex items-center gap-1"><label htmlFor="new-product-Description" className="text-sm">Description</label><InfoTip label="Description" /></div>
       <textarea
+        id="new-product-Description"
         placeholder="Description"
         className="w-full border p-3 rounded mb-4"
         value={form.description}
         onChange={e => setForm({ ...form, description: e.target.value })}
       />
 
+      <div className="flex items-center gap-1"><span className="text-sm">Category</span><InfoTip label="Category" /></div>
       {/* CATEGORY */}
       <select
         className="w-full border p-3 rounded mb-4"
@@ -243,7 +250,7 @@ function CreateProductContent() {
       {/* PRICING */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Sale Price (EGP) *</label>
+          <div className="flex items-center gap-1"><label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Sale Price (EGP) *</label><InfoTip label="Sale Price (EGP) *" /></div>
           <input
             type="number"
             placeholder="Sale Price"
@@ -253,7 +260,7 @@ function CreateProductContent() {
           />
         </div>
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Product Cost / Wholesale (EGP)</label>
+          <div className="flex items-center gap-1"><label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Product Cost / Wholesale (EGP)</label><InfoTip label="Product Cost / Wholesale (EGP)" /></div>
           <input
             type="number"
             placeholder="Purchase Cost"
@@ -270,9 +277,9 @@ function CreateProductContent() {
       </div>
       {/* STATUS */}
       <div className="mb-4">
-        <label className="block text-sm mb-2 font-medium">
+        <div className="flex items-center gap-1"><label className="block text-sm mb-2 font-medium">
           Status
-        </label>
+        </label><InfoTip label="Status" /></div>
 
         <select
           value={form.status}

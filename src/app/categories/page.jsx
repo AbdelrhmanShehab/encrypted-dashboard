@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useEffect, useState, useMemo } from "react";
 import { db, storage } from "../../firebaseConfig";
@@ -156,7 +158,7 @@ function CategoriesContent() {
       <div className="max-w-7xl mx-auto">
         <header className="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">Categories</h1>
+            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">Categories<InfoTip label="Categories" /></h1>
             <p className="text-gray-500 mt-1 dark:text-gray-400 font-medium">Manage your product departments and structures.</p>
           </div>
         </header>
@@ -170,11 +172,11 @@ function CategoriesContent() {
               </svg>
             </div>
             Create New Category
-          </h2>
+          <InfoTip label="Create New Category" /></h2>
           
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_auto] gap-6 items-end">
             <div className="space-y-2">
-              <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Category Name</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Category Name</label><InfoTip label="Category Name" /></div>
               <input
                 value={name}
                 onChange={e => setName(e.target.value)}
@@ -184,7 +186,7 @@ function CategoriesContent() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Icon / Image</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Icon / Image</label><InfoTip label="Icon / Image" /></div>
               <div className="relative group overflow-hidden rounded-2xl">
                 <input
                   type="file"

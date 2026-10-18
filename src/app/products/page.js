@@ -352,7 +352,7 @@ function ProductsContent() {
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Products</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Products<InfoTip label="Products" /></h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Manage your store catalog, variants, and inventory.
           </p>
@@ -460,7 +460,7 @@ function ProductsContent() {
 
           {/* Stock Filter */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Stock Status</label>
+            <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Stock Status</label><InfoTip label="Stock Status" /></div>
             <select
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value)}
@@ -475,7 +475,7 @@ function ProductsContent() {
 
           {/* Product Status (Active Catalog / Active Only / Draft Only / Archived) */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Status</label>
+            <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Status</label><InfoTip label="Status" /></div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -490,7 +490,7 @@ function ProductsContent() {
 
           {/* Best Seller Filter */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Highlight</label>
+            <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Highlight</label><InfoTip label="Highlight" /></div>
             <select
               value={bestSellerFilter}
               onChange={(e) => setBestSellerFilter(e.target.value)}
@@ -504,7 +504,7 @@ function ProductsContent() {
 
           {/* Sort By */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Sort By</label>
+            <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Sort By</label><InfoTip label="Sort By" /></div>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
@@ -530,15 +530,15 @@ function ProductsContent() {
             <thead className="bg-gray-50/75 text-gray-500 uppercase text-xs border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400">
               <tr>
                 <th className="p-4 text-left w-14">#</th>
-                <th className="p-4 text-left">Product</th>
-                <th className="p-4 text-left">Category</th>
-                <th className="p-4 text-left">Price</th>
-                <th className="p-4 text-left">Stock</th>
-                <th className="p-4 text-left">Variants</th>
-                <th className="p-4 text-left">Created</th>
-                <th className="p-4 text-left">Status</th>
-                <th className="p-4 text-left">Best Seller</th>
-                <th className="p-4 text-right pr-6">Actions</th>
+                <th className="p-4 text-left">Product<InfoTip label="Product" /></th>
+                <th className="p-4 text-left">Category<InfoTip label="Category" /></th>
+                <th className="p-4 text-left">Price<InfoTip label="Price" /></th>
+                <th className="p-4 text-left">Stock<InfoTip label="Stock" /></th>
+                <th className="p-4 text-left">Variants<InfoTip label="Variants" /></th>
+                <th className="p-4 text-left">Created<InfoTip label="Created" /></th>
+                <th className="p-4 text-left">Status<InfoTip label="Status" /></th>
+                <th className="p-4 text-left">Best Seller<InfoTip label="Best Seller" /></th>
+                <th className="p-4 text-right pr-6">Actions<InfoTip label="Actions" /></th>
               </tr>
             </thead>
 
@@ -813,7 +813,7 @@ function ProductsContent() {
       {productToDelete && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-[100] p-4">
           <div className="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl dark:bg-[#1a1b23] dark:border dark:border-gray-800 dark:text-white">
-            <h2 className="text-lg font-bold mb-2">Delete Product Permanently?</h2>
+            <h2 className="text-lg font-bold mb-2">Delete Product Permanently?<InfoTip label="Delete Product Permanently?" /></h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
               Are you sure you want to delete this product? It will be removed from your store catalog.
               Historical orders referencing this product will remain completely preserved.

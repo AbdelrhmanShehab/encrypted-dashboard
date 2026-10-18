@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import {
   collection,
@@ -598,8 +600,8 @@ function OrdersContent() {
   const openReturnModal = () => {
     if (isActionProcessing) return;
     const initialQtys = {};
-    (selectedOrder?.items || []).forEach(item => {
-      initialQtys[item.variantId] = 0;
+    (selectedOrder?.items || []).forEach((item, index) => {
+      initialQtys[`line:${index}`] = 0;
     });
     setReturnQtys(initialQtys);
     setShowReturnModal(true);
@@ -614,8 +616,8 @@ function OrdersContent() {
     }
 
     // Validate quantities upfront
-    for (const item of (selectedOrder?.items || [])) {
-      const q = returnQtys[item.variantId];
+    for (const [index, item] of (selectedOrder?.items || []).entries()) {
+      const q = returnQtys[`line:${index}`];
       if (q != null && q !== 0) {
         const numQ = Number(q);
         if (isNaN(numQ) || !Number.isInteger(numQ) || numQ < 0) {
@@ -659,8 +661,8 @@ function OrdersContent() {
 
       // Update selectedOrder so the modal immediately reflects the new returned quantities & subtotal
       if (selectedOrder) {
-        const updatedItems = (selectedOrder.items || []).map((item) => {
-          const ret = Number(returnQtys[item.variantId]) || 0;
+        const updatedItems = (selectedOrder.items || []).map((item, index) => {
+          const ret = Number(returnQtys[`line:${index}`]) || 0;
           return {
             ...item,
             returnedQty: (item.returnedQty || 0) + ret,
@@ -700,7 +702,7 @@ function OrdersContent() {
       <div className="max-w-7xl mx-auto">
         <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Orders</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Orders<InfoTip label="Orders" /></h1>
             <p className="text-gray-500 mt-1 text-sm dark:text-gray-400">Manage, track, and process customer orders.</p>
           </div>
         </header>
@@ -741,7 +743,7 @@ function OrdersContent() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-1">
             {/* Status Filter */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Status</label>
+              <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Status</label><InfoTip label="Order Status" /></div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -759,7 +761,7 @@ function OrdersContent() {
 
             {/* Payment Method Filter */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Method</label>
+              <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Method</label><InfoTip label="Payment Method" /></div>
               <select
                 value={paymentMethodFilter}
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
@@ -773,7 +775,7 @@ function OrdersContent() {
 
             {/* Payment Verification / Paid Status Filter */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Status</label>
+              <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Payment Status</label><InfoTip label="Payment Status" /></div>
               <select
                 value={paymentStatusFilter}
                 onChange={(e) => setPaymentStatusFilter(e.target.value)}
@@ -788,7 +790,7 @@ function OrdersContent() {
 
             {/* Source Filter (Storefront vs Manual) */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Source</label>
+              <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Order Source</label><InfoTip label="Order Source" /></div>
               <select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
@@ -802,7 +804,7 @@ function OrdersContent() {
 
             {/* Date Range Filter */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Date Range</label>
+              <div className="flex items-center gap-1"><label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Date Range</label><InfoTip label="Date Range" /></div>
               <select
                 value={dateRangeFilter}
                 onChange={(e) => setDateRangeFilter(e.target.value)}
@@ -826,12 +828,12 @@ function OrdersContent() {
               <thead>
                 <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700">
                   <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-14">#</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Order</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Payment</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Total</th>
-                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Status</th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Order<InfoTip label="Order" /></th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer<InfoTip label="Customer" /></th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Date<InfoTip label="Date" /></th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Payment<InfoTip label="Payment" /></th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Total<InfoTip label="Total" /></th>
+                  <th className="p-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Status<InfoTip label="Status" /></th>
                 </tr>
               </thead>
 
@@ -1104,7 +1106,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Order Details</h2>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Order Details<InfoTip label="Order Details" /></h2>
               {order.isManual && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800 uppercase">
                   Manual ({order.source || "Manual"})
@@ -1149,7 +1151,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 🚫
               </div>
               <div>
-                <h4 className="text-rose-700 font-bold dark:text-rose-300 uppercase tracking-wider text-sm">Order {order.status.replace('_', ' ')}</h4>
+                <h4 className="text-rose-700 font-bold dark:text-rose-300 uppercase tracking-wider text-sm">Order {order.status.replace('_', ' ')}<InfoTip label="Order" /></h4>
                 <p className="text-rose-600/80 text-xs dark:text-rose-400/80">This order has been terminated and will not proceed further.</p>
               </div>
             </div>
@@ -1159,7 +1161,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
             {/* LEFT COLUMN: INFO */}
             <div className="space-y-8">
               <section>
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Customer info</h3>
+                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Customer info<InfoTip label="Customer info" /></h3>
                 <div className="p-4 bg-gray-50 rounded-xl space-y-2 dark:bg-gray-800/50">
                   <p className="font-semibold text-gray-900 dark:text-white">{order.delivery?.firstName} {order.delivery?.lastName}</p>
                   {(order.contact?.email || order.customer?.email) && (
@@ -1182,7 +1184,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               </section>
 
               <section>
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Delivery address</h3>
+                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Delivery address<InfoTip label="Delivery address" /></h3>
                 <div className="p-4 bg-gray-50 rounded-xl dark:bg-gray-800/50 space-y-1">
                   <p className="text-sm text-gray-800 leading-relaxed dark:text-gray-300">
                     {order.delivery?.address}
@@ -1195,7 +1197,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               </section>
 
               <section>
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Quick actions</h3>
+                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Quick actions<InfoTip label="Quick actions" /></h3>
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
@@ -1418,7 +1420,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
 
               {/* ── PAYMENT INFO CARD ── */}
               <div className="mt-8">
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Payment</h3>
+                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Payment<InfoTip label="Payment" /></h3>
                 <div className={`rounded-xl border-2 p-4 space-y-4 ${payment.paid
                   ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-900/20"
                   : "border-amber-200 bg-amber-50/60 dark:border-amber-800/60 dark:bg-amber-900/20"
@@ -1630,9 +1632,9 @@ function CancelConfirmationModal({ data, onConfirm, onDismiss, onReasonChange })
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+            <div className="flex items-center gap-1"><label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
               Cancellation Reason (Optional)
-            </label>
+            </label><InfoTip label="Cancellation Reason (Optional)" /></div>
             <textarea
               rows={2}
               value={data.reason || ""}
@@ -1710,7 +1712,7 @@ function PartialReturnModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">Partial Return</h2>
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white">Partial Return<InfoTip label="Partial Return" /></h2>
           <button
             type="button"
             onClick={onDismiss}
@@ -1739,16 +1741,16 @@ function PartialReturnModal({
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-gray-500">Return:</label>
+                  <div className="flex items-center gap-1"><label className="text-xs font-bold text-gray-500">Return:</label><InfoTip label="Return:" /></div>
                   <input
                     type="number"
                     min="0"
                     max={maxReturnable}
                     disabled={isActionProcessing || maxReturnable === 0}
-                    value={returnQtys[item.variantId] ?? 0}
+                    value={returnQtys[`line:${i}`] ?? 0}
                     onChange={(e) => {
                       const val = Math.min(maxReturnable, Math.max(0, parseInt(e.target.value, 10) || 0));
-                      onQtyChange(item.variantId, val);
+                      onQtyChange(`line:${i}`, val);
                     }}
                     className="w-16 px-2 py-1 border border-gray-200 dark:border-gray-700 rounded text-center text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 dark:bg-gray-800 dark:text-white disabled:opacity-50"
                   />

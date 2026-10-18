@@ -1,4 +1,5 @@
 "use client";
+import InfoTip from "./InfoTip";
 import { memo } from "react";
 
 const AnalyticsCard = memo(function AnalyticsCard({ title, value, icon, trend, trendValue, color = "blue" }) {
@@ -25,7 +26,7 @@ const AnalyticsCard = memo(function AnalyticsCard({ title, value, icon, trend, t
         )}
       </div>
       <div>
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">{title}</p>
+        <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">{title}<InfoTip label={title} /></p>
         <h3 className="text-2xl font-bold text-gray-900 dark:text-white leading-tight">
           {value}
         </h3>

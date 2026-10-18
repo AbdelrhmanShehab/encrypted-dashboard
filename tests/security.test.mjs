@@ -51,23 +51,24 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
     if (!modules.has(key)) { const module = new SyntheticModule(Object.keys(exports), function() { for (const [key, value] of Object.entries(exports)) this.setExport(key, value); }); modules.set(key, module); }
     return modules.get(key);
   }
-  async function load(file) {
-    if (modules.has(file)) return modules.get(file);
-    const module = new SourceTextModule(await readFile(file, 'utf8'), { identifier: file });
-    modules.set(file, module);
-    await module.link(async (specifier, parent) => {
+  const linker = async (specifier, parent) => {
       if (specifier === 'next/server') return synthetic('next', { NextResponse });
       if (specifier === 'node:crypto') return synthetic('crypto', { createHash });
       if (specifier.endsWith('firebaseAdmin')) return synthetic('admin', { getAdminAuth: () => auth, getAdminDb: () => db });
       if (specifier.endsWith('emailService')) return synthetic('email', { sendSpecialOfferEmail: async payload => { calls.emails++; calls.emailPayload = payload; }, sendOrderConfirmationEmail() {}, sendOrderStatusUpdateEmail() {}, sendPaymentConfirmationEmail() {} });
       return load(path.resolve(path.dirname(parent.identifier), specifier + (path.extname(specifier) ? '' : '.js')));
-    });
+  };
+  async function load(file) {
+    if (modules.has(file)) return modules.get(file);
+    const module = new SourceTextModule(await readFile(file, 'utf8'), { identifier: file });
+    modules.set(file, module);
+
     return module;
   }
   return {
     calls,
-    async route(relative) { const module = await load(path.resolve('src/app/api', relative, 'route.js')); await module.evaluate(); return module.namespace; },
-    async guard() { const module = await load(path.resolve('src/utils/authMiddleware.js')); await module.evaluate(); return module.namespace.verifyAuth; },
+    async route(relative) { const module = await load(path.resolve('src/app/api', relative, 'route.js')); if (module.status === "unlinked") await module.link(linker); await module.evaluate(); return module.namespace; },
+    async guard() { const module = await load(path.resolve('src/utils/authMiddleware.js')); if (module.status === "unlinked") await module.link(linker); await module.evaluate(); return module.namespace.verifyAuth; },
   };
 }
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });

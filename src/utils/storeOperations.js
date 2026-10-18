@@ -1,3 +1,4 @@
+import { financialLine, orderFinancials } from "./orderFinancials.js";
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function timestampMs(value) {
@@ -67,9 +68,9 @@ export function buildProductStatistics(products, orders, engagement, resetAt = 0
     const included = salesMode === 'active' ? ['pending', 'confirmed', 'shipped', 'delivered'].includes(order.status) : order.status === 'delivered';
     if (!included || timestampMs(order.createdAt) < resetAt) continue;
     const orderProducts = new Set();
-    const lines = (order.items || []).map(item => ({ item, qty: Math.max(0, (Number(item.qty) || 0) - (Number(item.returnedQty) || 0)) }));
+    const lines = (order.items || []).map(item => ({ item, qty: financialLine(item).netQty }));
     const remainingSubtotal = lines.reduce((sum, { item, qty }) => sum + qty * Math.max(0, Number(item.price) || 0), 0);
-    const discount = Math.min(remainingSubtotal, Math.max(0, Number(order.totals?.discount) || 0));
+    const discount = orderFinancials(order).discounts;
     for (const { item, qty } of lines) {
       if (!item.productId || qty === 0) continue;
       if (!rows.has(item.productId)) rows.set(item.productId, { id: item.productId, title: item.title || 'Removed product', category: item.category || 'Uncategorized', image: item.image || '/images/product-default.svg', clicks: 0, views: 0, cartAdds: 0, units: 0, orderCount: 0, revenue: 0 });

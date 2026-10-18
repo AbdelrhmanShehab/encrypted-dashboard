@@ -1,3 +1,5 @@
+
+import InfoTip from "./InfoTip";
 export default function VariantTable({ variants, setVariants }) {
   if (!variants.length) return null;
 
@@ -21,9 +23,9 @@ export default function VariantTable({ variants, setVariants }) {
         <table className="w-full min-w-[400px] text-sm">
           <thead className="bg-gray-100">
             <tr>
-              <th className="p-3 text-left">Color</th>
-              <th className="p-3 text-left">Size</th>
-              <th className="p-3 text-left">Stock</th>
+              <th className="p-3 text-left">Color<InfoTip label="Color" /></th>
+              <th className="p-3 text-left">Size<InfoTip label="Size" /></th>
+              <th className="p-3 text-left">Stock<InfoTip label="Stock" /></th>
             </tr>
           </thead>
 

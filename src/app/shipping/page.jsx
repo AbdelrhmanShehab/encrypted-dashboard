@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useEffect, useState } from "react";
 import { db } from "../../firebaseConfig";
@@ -94,7 +96,7 @@ function ShippingContent() {
 
     return (
         <div className="p-8 max-w-5xl mx-auto dark:text-white">
-            <h1 className="text-2xl font-bold mb-6">Shipping Fees Management</h1>
+            <h1 className="text-2xl font-bold mb-6">Shipping Fees Management<InfoTip label="Shipping Fees Management" /></h1>
 
             {/* ADD / EDIT CITY */}
             {role === "admin" && (
@@ -146,9 +148,9 @@ function ShippingContent() {
                 <table className="w-full text-left">
                     <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                         <tr>
-                            <th className="px-6 py-3 font-semibold">City</th>
-                            <th className="px-6 py-3 font-semibold">Fee (EGP)</th>
-                            {role === "admin" && <th className="px-6 py-3 font-semibold text-right">Actions</th>}
+                            <th className="px-6 py-3 font-semibold">City<InfoTip label="City" /></th>
+                            <th className="px-6 py-3 font-semibold">Fee (EGP)<InfoTip label="Fee (EGP)" /></th>
+                            {role === "admin" && <th className="px-6 py-3 font-semibold text-right">Actions<InfoTip label="Actions" /></th>}
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 dark:divide-gray-700">

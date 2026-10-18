@@ -1,3 +1,4 @@
+import { orderFinancials, financialLine } from "./orderFinancials.js";
 /**
  * revenueUtils.js
  * Centralized revenue calculation utility.
@@ -22,97 +23,31 @@ export const REVENUE_MODE_CONFIG = {
     shortLabel:  'Gross',
     icon:        '📊',
     color:       'indigo',
-    description: 'Product sales revenue only (subtotal). Shipping fees are excluded as they belong to the carrier.',
+    description: 'Product price x original quantity, before returns and discounts. Shipping and cancelled orders are excluded.',
   },
   [REVENUE_MODES.OPERATIONAL]: {
     label:       'Operational Revenue',
     shortLabel:  'Operational',
     icon:        '⚙️',
     color:       'amber',
-    description: 'Product revenue after deducting item purchase costs.',
+    description: 'Product sales after returns, discounts and item costs. Losses are shown as negative amounts.',
   },
   [REVENUE_MODES.NET_COLLECTED]: {
     label:       'Net Collected Revenue',
     shortLabel:  'Net Collected',
     icon:        '💵',
     color:       'emerald',
-    description: 'Actual collected product revenue after costs and confirmed settlements only.',
+    description: 'Collected product cash minus paid refunds and item costs. Shipping is allocated proportionally. Legacy payment flags are estimates.',
   },
 };
 
 /* ─── PRIVATE HELPERS ───────────────────────────────────────────── */
 
-function isValidOrder(order) {
-  return order.status !== 'cancelled' && order.status !== 'payment_rejected';
-}
-
-/** Sum of item.cost * item.qty for all items in an order (0 if cost not set, fallback to productCostMap). */
-function getOrderProductCosts(order, productCostMap = {}) {
-  return (order.items || []).reduce(
-    (sum, item) => {
-      // First check if the item has cost embedded, else lookup in the productCostMap
-      const itemCost = Number(item.cost) || Number(productCostMap[item.productId]) || 0;
-      const effectiveQty = Math.max(0, (item.qty || 1) - (item.returnedQty || 0));
-      return sum + itemCost * effectiveQty;
-    },
-    0
-  );
-}
-
-/**
- * Actual money collected for a single order.
- *   Online : depositAmount + (fullyPaid ? remainder : 0)
- *   COD    : fullyPaid ? total : 0
- */
-function getCollectedAmount(order) {
-  const total    = order.totals?.total || 0;
-  const isOnline = order.payment?.method === 'online';
-
-  if (isOnline) {
-    if (!order.payment?.paid) return 0;
-    const dep = order.payment?.depositAmount || 0;
-    const fin = order.payment?.fullyPaid ? Math.max(0, total - dep) : 0;
-    return dep + fin;
-  }
-  // COD — only count when explicitly confirmed collected
-  return order.payment?.fullyPaid ? total : 0;
-}
-
-/* ─── PUBLIC API ────────────────────────────────────────────────── */
-
-/**
- * Revenue contribution of ONE order under the given mode.
- * Returns 0 for cancelled / payment_rejected orders in all modes.
- */
 export function getOrderRevenue(order, mode, productCostMap = {}) {
-  if (!isValidOrder(order)) return 0;
-
-  // Subtotal = product sales only (shipping is paid to the carrier, not your profit)
-  const subtotal     = order.totals?.subtotal || 0;
-  const productCosts = getOrderProductCosts(order, productCostMap);
-
-  switch (mode) {
-    case REVENUE_MODES.GROSS:
-      // Only product sales — shipping fees go to the shipping company, not to you
-      return subtotal;
-
-    case REVENUE_MODES.OPERATIONAL:
-      // Product revenue minus per-item purchase costs (what you paid for stock)
-      return Math.max(0, subtotal - productCosts);
-
-    case REVENUE_MODES.NET_COLLECTED: {
-      // Only product revenue from confirmed/collected payments, minus stock costs
-      const collected = getCollectedAmount(order);
-      if (collected === 0) return 0;
-      // Remove shipping from collected amount before subtracting costs
-      const shippingCost = order.totals?.shipping || 0;
-      const collectedSubtotal = Math.max(0, collected - shippingCost);
-      return Math.max(0, collectedSubtotal - productCosts);
-    }
-
-    default:
-      return subtotal;
-  }
+  const financials = orderFinancials(order, productCostMap);
+  if (mode === REVENUE_MODES.OPERATIONAL) return financials.profit;
+  if (mode === REVENUE_MODES.NET_COLLECTED) return financials.receivedCash || financials.refundsPaid ? financials.collectedProductCash - financials.productCosts : 0;
+  return financials.grossSales;
 }
 
 /**
@@ -133,12 +68,12 @@ export function calculateCategoryRevenue(orders, mode, productCategoryMap = {}) 
     const orderRevenue = getOrderRevenue(order, mode);
     if (orderRevenue === 0) return;
 
-    const rawTotal = order.totals?.total || 0;
+    const rawTotal = (order.items || []).reduce((sum, item) => { const line = financialLine(item); return sum + line.price * (mode === REVENUE_MODES.GROSS ? line.qty : line.netQty); }, 0);
     const items    = order.items || [];
 
     items.forEach((item) => {
       const cat      = item.category || productCategoryMap[item.productId] || 'Other';
-      const itemRaw  = (item.price || 0) * (item.qty || 1);
+      const line = financialLine(item); const itemRaw = line.price * (mode === REVENUE_MODES.GROSS ? line.qty : line.netQty);
       const ratio    = rawTotal > 0 ? itemRaw / rawTotal : 1 / Math.max(items.length, 1);
       result[cat]    = (result[cat] || 0) + orderRevenue * ratio;
     });
@@ -156,15 +91,15 @@ export function calculateTopProducts(orders, mode, limit = 5) {
 
   orders.forEach((order) => {
     const orderRevenue = getOrderRevenue(order, mode);
-    const rawTotal     = order.totals?.total || 0;
+    const rawTotal = (order.items || []).reduce((sum, item) => { const line = financialLine(item); return sum + line.price * (mode === REVENUE_MODES.GROSS ? line.qty : line.netQty); }, 0);
     const items        = order.items || [];
 
     items.forEach((item) => {
       if (!item.title) return;
       if (!map[item.title]) map[item.title] = { qty: 0, revenue: 0 };
-      map[item.title].qty += item.qty || 0;
+      map[item.title].qty += financialLine(item).netQty;
 
-      const itemRaw = (item.price || 0) * (item.qty || 1);
+      const line = financialLine(item); const itemRaw = line.price * (mode === REVENUE_MODES.GROSS ? line.qty : line.netQty);
       const ratio   = rawTotal > 0 ? itemRaw / rawTotal : 1 / Math.max(items.length, 1);
       map[item.title].revenue += orderRevenue * ratio;
     });

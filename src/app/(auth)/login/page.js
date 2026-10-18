@@ -1,4 +1,6 @@
     "use client";
+import InfoTip from "../../../components/InfoTip";
+
 
     import { signInWithEmailAndPassword } from "firebase/auth";
     import { auth } from "../../../firebaseConfig";
@@ -27,7 +29,7 @@
     return (
         <div className="h-screen flex items-center justify-center">
         <form onSubmit={handleLogin} className="w-96 p-6 shadow rounded">
-            <h1 className="text-xl font-bold mb-4">Dashboard Login</h1>
+            <h1 className="text-xl font-bold mb-4">Dashboard Login<InfoTip label="Dashboard Login" /></h1>
 
             {error && <p className="text-red-500">{error}</p>}
 

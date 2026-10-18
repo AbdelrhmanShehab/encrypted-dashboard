@@ -1,3 +1,5 @@
+
+import InfoTip from "./InfoTip";
 export default function VariantInput({
   label,
   value,
@@ -7,7 +9,7 @@ export default function VariantInput({
 }) {
   return (
     <div className="mb-6">
-      <h3 className="font-semibold mb-2">{label}</h3>
+      <h3 className="font-semibold mb-2">{label}<InfoTip label={label} /></h3>
 
       <div className="flex gap-2 mb-2">
         <input

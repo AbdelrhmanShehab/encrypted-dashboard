@@ -209,7 +209,7 @@ function EditProductContent() {
     <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
       <div className="max-w-4xl mx-auto bg-white dark:bg-gray-900 rounded-3xl p-8 shadow-sm border border-gray-100 dark:border-gray-800">
         <header className="flex justify-between items-center mb-8">
-          <h1 className="text-2xl font-bold">Edit Product</h1>
+          <h1 className="text-2xl font-bold">Edit Product<InfoTip label="Edit Product" /></h1>
           <button
             onClick={() => router.back()}
             className="text-sm text-gray-500 hover:text-black dark:hover:text-white"
@@ -228,7 +228,7 @@ function EditProductContent() {
           {/* BASIC INFO */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Title</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-widest text-gray-400">Title</label><InfoTip label="Title" /></div>
               <input
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -238,7 +238,7 @@ function EditProductContent() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Category</label>
+              <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-widest text-gray-400">Category</label><InfoTip label="Category" /></div>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -254,7 +254,7 @@ function EditProductContent() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Description</label>
+            <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-widest text-gray-400">Description</label><InfoTip label="Description" /></div>
             <textarea
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
@@ -303,7 +303,7 @@ function EditProductContent() {
           {/* STATUS & BEST SELLER */}
           <div className="flex flex-wrap gap-8 items-center py-4 border-y border-gray-100 dark:border-gray-800">
             <div className="flex items-center gap-3">
-              <label className="text-sm font-medium">Status:</label>
+              <div className="flex items-center gap-1"><label className="text-sm font-medium">Status:</label><InfoTip label="Status:" /></div>
               <select
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
@@ -314,7 +314,7 @@ function EditProductContent() {
               </select>
             </div>
 
-            <label className="flex items-center gap-3 cursor-pointer">
+            <div className="flex items-center gap-1"><label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.isBestSeller}
@@ -322,12 +322,12 @@ function EditProductContent() {
                 className="w-5 h-5 rounded-md accent-black"
               />
               <span className="text-sm font-medium">Best Seller</span>
-            </label>
+            </label><InfoTip label="Best Seller" /></div>
           </div>
 
           {/* IMAGES */}
           <div className="space-y-4">
-            <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product Images</label>
+            <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-widest text-gray-400">Product Images</label><InfoTip label="Product Images" /></div>
             
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
               {/* Existing Images */}
@@ -380,7 +380,7 @@ function EditProductContent() {
 
           {/* VARIANTS */}
           <div className="space-y-4 pt-6">
-             <label className="text-xs font-bold uppercase tracking-widest text-gray-400">Inventory & Variants</label>
+             <div className="flex items-center gap-1"><label className="text-xs font-bold uppercase tracking-widest text-gray-400">Inventory & Variants</label><InfoTip label="Inventory & Variants" /></div>
              
              <div className="bg-gray-50 dark:bg-gray-800/50 p-6 rounded-3xl border border-gray-100 dark:border-gray-800">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -422,7 +422,7 @@ function EditProductContent() {
                       </div>
                       <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
-                          <label className="text-[10px] font-black uppercase text-gray-400">Stock</label>
+                          <div className="flex items-center gap-1"><label className="text-[10px] font-black uppercase text-gray-400">Stock</label><InfoTip label="Stock" /></div>
                           <input
                             type="number" min="0"
                             value={v.stock}

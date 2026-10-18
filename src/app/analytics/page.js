@@ -1,4 +1,6 @@
 "use client";
+import InfoTip from "../../components/InfoTip";
+
 
 import { useState, useEffect, useMemo } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
@@ -21,7 +23,7 @@ import TitlePage from "../../components/TitlePage";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter } from "next/navigation";
 import RoleGuard from "../../components/RoleGuard";
-import { calculateRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
+import { calculateRevenue, calculateCategoryRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
 
 ChartJS.register(
   ArcElement,
@@ -71,10 +73,10 @@ function AnalyticsContent() {
   const metrics = useMemo(() => {
     if (!ordersSnap || !productsSnap || !usersSnap) return null;
 
-    const allOrders = ordersSnap.docs.map(d => ({ 
-      id: d.id, 
-      ...d.data(), 
-      createdAt: d.data().createdAt?.toDate() || new Date() 
+    const allOrders = ordersSnap.docs.map(d => ({
+      id: d.id,
+      ...d.data(),
+      createdAt: d.data().createdAt?.toDate() || new Date()
     }));
     const allProducts = productsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const allUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -111,7 +113,7 @@ function AnalyticsContent() {
     // Financial Metrics
     const revenue = calculateRevenue(currentOrders, REVENUE_MODES.GROSS);
     const prevRevenue = calculateRevenue(previousOrders, REVENUE_MODES.GROSS);
-    
+
     // We only want to divide by valid orders for AOV
     const validCurrentOrdersCount = currentOrders.filter(o => o.status !== "cancelled" && o.status !== "payment_rejected").length;
     const validPreviousOrdersCount = previousOrders.filter(o => o.status !== "cancelled" && o.status !== "payment_rejected").length;
@@ -131,17 +133,11 @@ function AnalyticsContent() {
     }, new Set()).size;
 
     // Product Metrics
-    const categorySales = currentOrders.reduce((acc, o) => {
-      o.items?.forEach(item => {
-        const cat = item.category || productCategoryMap[item.productId] || "Other";
-        acc[cat] = (acc[cat] || 0) + (item.price * item.qty);
-      });
-      return acc;
-    }, {});
+    const categorySales = calculateCategoryRevenue(currentOrders, REVENUE_MODES.GROSS, productCategoryMap);
 
-    const topProducts = currentOrders.reduce((acc, o) => {
+    const topProducts = currentOrders.filter(order => !["cancelled", "payment_rejected"].includes(order.status)).reduce((acc, o) => {
        o.items?.forEach(item => {
-          acc[item.title] = (acc[item.title] || 0) + item.qty;
+          acc[item.title] = (acc[item.title] || 0) + Math.max(0, Number(item.qty || 0) - Number(item.returnedQty || 0));
        });
        return acc;
     }, {});
@@ -157,7 +153,7 @@ function AnalyticsContent() {
       const d = new Date();
       if (rangeType === "today") d.setHours(now.getHours() - i, 0, 0, 0);
       else d.setDate(now.getDate() - i);
-      
+
       const label = rangeType === "today" ? `${d.getHours()}:00` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       timeLabels.push(label);
 
@@ -168,7 +164,7 @@ function AnalyticsContent() {
       });
 
       // Only product sales revenue — shipping fees go to the carrier, not profit
-      revenueTrend.push(dayOrders.reduce((sum, o) => sum + (o.totals?.subtotal || 0), 0));
+      revenueTrend.push(calculateRevenue(dayOrders, REVENUE_MODES.GROSS));
       orderTrend.push(dayOrders.length);
     }
 
@@ -218,7 +214,7 @@ function AnalyticsContent() {
   return (
     <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#111218] dark:text-white transition-all duration-500">
       <div className="max-w-7xl mx-auto">
-        
+
         {/* HEADER & DATE SELECTOR */}
         <header className="mb-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
@@ -227,7 +223,7 @@ function AnalyticsContent() {
                 <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
               </div>
               Business Intelligence
-            </h1>
+            <InfoTip label="Business Intelligence" /></h1>
             <p className="text-gray-500 mt-1 dark:text-gray-400 font-medium">Performance insights for {rangeType.toUpperCase()} period.</p>
           </div>
 
@@ -237,8 +233,8 @@ function AnalyticsContent() {
                 key={t}
                 onClick={() => setRangeType(t)}
                 className={`px-5 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                  rangeType === t 
-                    ? "bg-black text-white dark:bg-white dark:text-black shadow-lg shadow-black/10" 
+                  rangeType === t
+                    ? "bg-black text-white dark:bg-white dark:text-black shadow-lg shadow-black/10"
                     : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 }`}
               >
@@ -251,20 +247,20 @@ function AnalyticsContent() {
         {/* SMART INSIGHTS PANEL */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10">
            <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
-              <MetricCard 
-                title="Net Revenue" 
+              <MetricCard
+                title="Gross product sales"
                 value={`${metrics?.revenue.toLocaleString()} EGP`}
                 growth={metrics?.growth}
                 icon="💰"
               />
-              <MetricCard 
-                title="Total Orders" 
+              <MetricCard
+                title="Total Orders"
                 value={metrics?.orderCount}
                 growth={metrics?.orderGrowth}
                 icon="📦"
               />
-              <MetricCard 
-                title="Avg. Order Value" 
+              <MetricCard
+                title="Avg. Order Value"
                 value={`${Math.round(metrics?.aov || 0).toLocaleString()} EGP`}
                 growth={metrics?.prevAov ? ((metrics.aov - metrics.prevAov) / metrics.prevAov) * 100 : 0}
                 icon="💎"
@@ -275,7 +271,7 @@ function AnalyticsContent() {
               <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4 flex items-center gap-2">
                 <span className="animate-pulse w-2 h-2 bg-indigo-500 rounded-full"></span>
                 Smart Insights
-              </h3>
+              <InfoTip label="Smart Insights" /></h3>
               <div className="space-y-4">
                  {metrics?.insights.map((insight, idx) => (
                     <div key={idx} className="flex gap-3">
@@ -296,12 +292,12 @@ function AnalyticsContent() {
            <div className="bg-white dark:bg-gray-800/40 rounded-[2.5rem] p-8 border border-gray-100 dark:border-gray-700 shadow-sm backdrop-blur-md">
               <div className="flex items-center justify-between mb-8">
                  <div>
-                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">Revenue Momentum</h2>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">Revenue Momentum<InfoTip label="Revenue Momentum" /></h2>
                     <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">Growth trend across the current selection</p>
                  </div>
               </div>
               <div className="h-[400px]">
-                 <Line 
+                 <Line
                    data={{
                      labels: metrics?.timeLabels,
                      datasets: [
@@ -347,9 +343,9 @@ function AnalyticsContent() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
            {/* CATEGORY PERFORMANCE */}
            <div className="bg-white dark:bg-gray-800/40 rounded-[2.5rem] p-8 border border-gray-100 dark:border-gray-700 shadow-sm">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Market Share by Category</h2>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Market Share by Category<InfoTip label="Market Share by Category" /></h2>
               <div className="h-80">
-                 <Bar 
+                 <Bar
                    data={{
                      labels: Object.keys(metrics?.categorySales || {}),
                      datasets: [{
@@ -375,7 +371,7 @@ function AnalyticsContent() {
 
            {/* PRODUCT LEADERBOARD */}
            <div className="bg-white dark:bg-gray-800/40 rounded-[2.5rem] p-8 border border-gray-100 dark:border-gray-700 shadow-sm">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Top Selling Products</h2>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Top Selling Products<InfoTip label="Top Selling Products" /></h2>
               <div className="space-y-4">
                  {metrics?.topProducts.map(([name, qty], idx) => (
                     <div key={idx} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-2xl border border-gray-100 dark:border-gray-700 hover:scale-[1.01] transition-transform">
@@ -386,8 +382,8 @@ function AnalyticsContent() {
                        <div className="flex items-center gap-3">
                           <span className="text-xs font-black text-gray-400 uppercase tracking-widest">{qty} Units</span>
                           <div className="w-24 bg-gray-200 dark:bg-gray-700 h-1.5 rounded-full overflow-hidden">
-                             <div 
-                               className="bg-indigo-500 h-full" 
+                             <div
+                               className="bg-indigo-500 h-full"
                                style={{ width: `${(qty / metrics.topProducts[0][1]) * 100}%` }}
                              />
                           </div>
@@ -401,7 +397,7 @@ function AnalyticsContent() {
         {/* CUSTOMER ANALYTICS & FUNNEL */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
            <div className="bg-black text-white dark:bg-indigo-600 rounded-[2.5rem] p-8 shadow-2xl">
-              <h2 className="text-lg font-bold mb-8">Customer Composition</h2>
+              <h2 className="text-lg font-bold mb-8">Customer Composition<InfoTip label="Customer Composition" /></h2>
               <div className="space-y-8">
                  <div>
                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/50 mb-2">New Acquisitions</p>
@@ -420,7 +416,7 @@ function AnalyticsContent() {
            </div>
 
            <div className="lg:col-span-2 bg-white dark:bg-gray-800/40 rounded-[2.5rem] p-8 border border-gray-100 dark:border-gray-700 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Operations Funnel</h2>
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6">Operations Funnel<InfoTip label="Operations Funnel" /></h2>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             {["pending", "confirmed", "shipped", "delivered", "cancelled"].map((status, i) => (
               <div key={status} className="p-6 bg-gray-50 dark:bg-gray-800/50 rounded-[2rem] text-center border border-gray-100 dark:border-gray-700">
@@ -454,7 +450,7 @@ function MetricCard({ title, value, growth, icon }) {
           {isPos ? "▲" : "▼"} {Math.abs(Math.round(growth))}%
         </div>
       </div>
-      <p className="text-xs font-black uppercase tracking-widest text-gray-400 mb-1">{title}</p>
+      <p className="text-xs font-black uppercase tracking-widest text-gray-400 mb-1">{title}<InfoTip label={title} /></p>
       <h3 className="text-2xl font-black text-gray-900 dark:text-white">{value}</h3>
     </div>
   );

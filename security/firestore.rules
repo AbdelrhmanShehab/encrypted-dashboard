@@ -27,6 +27,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /cashflow_entries/{id} { allow read, write: if false; }
+    match /checkout_requests/{id} { allow read, write: if false; }
     match /_rateLimits/{id} { allow read, write: if false; }
     match /maintenance_backups/{document=**} { allow read, write: if false; }
     match /tracking_archives/{document=**} { allow read, write: if false; }
