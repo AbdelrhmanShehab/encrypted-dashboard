@@ -9,6 +9,7 @@ import Link from "next/link";
 import RoleGuard from "../../components/RoleGuard";
 import "./print.css";
 import CashManagementPanel from "./CashManagementPanel";
+import CeoTrackerPanel from "./CeoTrackerPanel";
 import FinancialSummary, { RevenueReconciliation } from "./FinancialSummary";
 import InfoTip from "../../components/InfoTip";
 import { overviewTimestamp, formatOverviewDate, matchesOverviewDate } from "../../utils/overviewDates";
@@ -80,6 +81,9 @@ function BusinessOverviewContent() {
   const [orderSourceFilter, setOrderSourceFilter] = useState("all");
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("all");
   const [selectedTable, setSelectedTable] = useState("all"); // 'all' | 'items' | 'clients' | 'orders' | 'expenses'
+  const [exportFormat, setExportFormat] = useState('overview');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const [clientDateFilter, setClientDateFilter] = useState("all");
   const [orderDateFilter, setOrderDateFilter] = useState("all");
@@ -356,7 +360,23 @@ function BusinessOverviewContent() {
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExportError('');
+    if (exportFormat === 'ceo') {
+      setExporting(true);
+      try {
+        const token = await user.getIdToken();
+        const params = new URLSearchParams({ export: 'xlsx', dates: dateFilter, start: customRange.start, end: customRange.end });
+        const response = await fetch(`/api/business-overview/ceo-tracker?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || 'Export failed. Please try again.'); }
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a'); link.href = url; link.download = 'Brand_CEO_Tracker.xlsx';
+        document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) { setExportError(error.message || 'Could not export the CEO Tracker.'); }
+      finally { setExporting(false); }
+      return;
+    }
     exportBusinessOverviewToExcel({
       summary,
       items: sortedItems,
@@ -463,21 +483,28 @@ function BusinessOverviewContent() {
 
             {/* Export Buttons */}
             <div className="flex items-center gap-2 ml-auto lg:ml-2">
+              <select aria-label="Excel export format" value={exportFormat} onChange={e => setExportFormat(e.target.value)} disabled={exporting} className="border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2 text-xs bg-white dark:bg-slate-900">
+                <option value="overview">Business Overview (existing)</option>
+                <option value="ceo">Brand CEO Tracker (new .xlsx)</option>
+              </select>
               <button
                 onClick={handleExportExcel}
+                disabled={exporting}
                 className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all hover:scale-[1.02] cursor-pointer"
                 title="Download complete formatted Excel report"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                Excel Export
-              </button><InfoTip label="Excel export">Downloads the selected dates and filtered table rows, including all their pages. Summary totals follow the date filter. Cash balances are current. Money Outside and New Cash lists are viewed below.</InfoTip>
+                {exporting ? 'Exporting…' : 'Excel Export'}
+              </button><InfoTip label="Excel export">{exportFormat === 'ceo' ? 'Downloads the 15-tab Brand CEO Tracker for the selected report dates. Includes all orders and expenses in those dates, current products and cash, and saved CEO Tracker inputs. Table searches do not apply. Save planning changes before exporting.' : 'Downloads the selected dates and filtered table rows, including all their pages. Summary totals follow the date filter. Cash balances are current. Money Outside and New Cash lists are viewed below.'}</InfoTip>
 
 
             </div>
           </div>
         </header>
+        {exportError && <p role="alert" className="no-print text-sm text-rose-600">{exportError}</p>}
+        <CeoTrackerPanel user={user} />
 
         {/* ─── QUICK MANUAL ENTRY BAR (< 1 MINUTE OPERATIONS) ─── */}
         <div className="quick-entry-bar no-print bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-indigo-500/10 dark:from-amber-900/20 dark:via-slate-800/40 dark:to-indigo-950/30 border-2 border-amber-300/60 dark:border-amber-700/40 p-4 rounded-2xl shadow-xs">

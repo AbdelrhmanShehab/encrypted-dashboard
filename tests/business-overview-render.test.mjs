@@ -55,6 +55,9 @@ async function renderOverview({ failed = false, loading = false, page = 'busines
 test('overview renders real historical rows, dates, profit breakdown and six cash choices', async () => {
   const html = await renderOverview();
   assert.match(html, /Net item profit/); assert.match(html, /450/); assert.match(html, /3.*?×.*?150.*?450/s);
+  assert.match(html, /aria-label="Excel export format"/);
+  assert.match(html, /Business Overview \(existing\)/); assert.match(html, /Brand CEO Tracker \(new .xlsx\)/);
+  assert.match(html, /CEO Tracker — planning/);
   assert.match(html, /Removed product/); assert.match(html, /17 Oct 2026/);
   assert.match(html, /Customers date order/); assert.match(html, /Orders date order/);
   assert.match(html, /Money outside/); assert.match(html, /New cash/); assert.match(html, /Shipping company/); assert.match(html, /Bank account/);

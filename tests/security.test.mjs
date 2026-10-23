@@ -54,6 +54,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
   const linker = async (specifier, parent) => {
       if (specifier === 'next/server') return synthetic('next', { NextResponse });
       if (specifier === 'node:crypto') return synthetic('crypto', { createHash });
+      if (specifier.endsWith('ceoTrackerExport')) return synthetic('tracker-export', { buildCeoTrackerWorkbook: async () => { throw new Error('Unauthorized export reached workbook generation'); } });
       if (specifier.endsWith('firebaseAdmin')) return synthetic('admin', { getAdminAuth: () => auth, getAdminDb: () => db });
       if (specifier.endsWith('emailService')) return synthetic('email', { sendSpecialOfferEmail: async payload => { calls.emails++; calls.emailPayload = payload; }, sendOrderConfirmationEmail() {}, sendOrderStatusUpdateEmail() {}, sendPaymentConfirmationEmail() {} });
       return load(path.resolve(path.dirname(parent.identifier), specifier + (path.extname(specifier) ? '' : '.js')));
@@ -77,10 +78,22 @@ const policies = [
   ['users/cleanup', 'POST', true], ['refunds', 'PATCH', true], ['maintenance/archives', 'GET', true], ['maintenance/archive', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
   ['finance/cash-entries', 'GET', true], ['finance/cash-entries', 'POST', true], ['finance/cash-entries', 'DELETE', true],
   ['finance/balances', 'GET', true], ['finance/balances', 'POST', true],
+  ['business-overview/ceo-tracker', 'GET', true], ['business-overview/ceo-tracker', 'PUT', true],
   ['products', 'POST', false], ['products/[id]', 'PATCH', false], ['products/[id]', 'DELETE', false],
   ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
   ['orders', 'PATCH', false], ['orders', 'DELETE', false], ['orders/manual', 'POST', false], ['leads/send-offer', 'POST', false],
 ];
+test('CEO tracker persists inputs and rejects stale saves and invalid settings', async () => {
+  const h=await harness(),route=await h.route('business-overview/ceo-tracker');
+  const initial=await (await route.GET(request('GET'))).json();
+  assert.equal(initial.revision,0);assert.deepEqual(initial.tracker.content,[]);
+  const body={revision:0,tracker:{settings:{commission:0},actions:[{task:'Review stock',priority:'P1',area:'Stock',status:'To do'}]}};
+  const saved=await route.PUT(request('PUT',body));assert.equal(saved.status,200);
+  const read=await (await route.GET(request('GET'))).json();assert.equal(read.revision,1);assert.equal(read.tracker.actions[0].task,'Review stock');assert.equal(read.tracker.settings.commission,0);
+  assert.equal((await route.PUT(request('PUT',body))).status,409);
+  assert.equal((await route.PUT(request('PUT',{revision:1,tracker:{settings:{weeks:0}}}))).status,400);
+  assert.equal(h.calls.writes,1);
+});
 for (const [route, method, adminOnly] of policies) {
   test(`${method} ${route}: rejects anonymous and customers before side effects`, async () => {
     for (const [role, authenticated, expected] of [['admin', false, 401], ['editor', true, 403], ...(adminOnly ? [['worker', true, 403]] : [])]) {
