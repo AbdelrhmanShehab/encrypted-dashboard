@@ -13,6 +13,8 @@ import imageCompression from "browser-image-compression";
 import VariantInput from "../../components/VariantInput";
 import VariantTable from "../../components/VariantTable";
 import RoleGuard from "../../components/RoleGuard";
+import MannequinFields from "../../components/MannequinFields";
+import { uploadColorMockups } from "../../utils/uploadColorMockups";
 
 export default function CreateProductPage() {
   return (
@@ -48,6 +50,8 @@ function CreateProductContent() {
   const [sizeInput, setSizeInput] = useState("");
 
   const [variants, setVariants] = useState([]);
+  const [stylingSlot, setStylingSlot] = useState("");
+  const [colorMockups, setColorMockups] = useState([]);
 
   const [newImages, setNewImages] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
@@ -164,6 +168,7 @@ function CreateProductContent() {
       setSaving(true);
 
       const uploadedImages = await uploadImages();
+      const uploadedMockups = await uploadColorMockups(colorMockups, variants);
 
       const payload = {
         title: form.title,
@@ -174,6 +179,8 @@ function CreateProductContent() {
         status: form.status,
         isBestSeller: form.isBestSeller,
         images: uploadedImages,
+        stylingSlot,
+        colorMockups: uploadedMockups,
         variants,
       };
 
@@ -331,6 +338,7 @@ function CreateProductContent() {
 
       {/* VARIANT STOCK TABLE */}
       <VariantTable variants={variants} setVariants={setVariants} />
+      <MannequinFields variants={variants} slot={stylingSlot} setSlot={setStylingSlot} mockups={colorMockups} setMockups={setColorMockups} disabled={saving}/>
 
       {/* IMAGE UPLOAD */}
       <div className="mt-6">
