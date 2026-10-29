@@ -32,6 +32,15 @@ function PromoCodes() {
     try { await api('PATCH', { code: promo.code, isActive: !promo.isActive }); await refresh(); }
     catch (error) { setError(error.message); } finally { setBusy(false); }
   }
+  async function remove(promo) {
+    if (!window.confirm(`Remove promo code ${promo.code}? It will stop working for new orders. Past orders will keep their discount history.`)) return;
+    setBusy(true); setError('');
+    try {
+      await api('DELETE', { code: promo.code });
+      if (editing === promo.code) { setEditing(null); setCode(''); }
+      await refresh();
+    } catch (error) { setError(error.message); } finally { setBusy(false); }
+  }
   const input = 'border rounded p-2 dark:bg-gray-800';
   return <main className="p-6 space-y-6 dark:text-white">
     <h1 className="text-2xl font-semibold">Promo codes</h1>
@@ -55,7 +64,7 @@ function PromoCodes() {
         const date = promo.expiresAt ? new Date(promo.expiresAt) : null;
         setExpiry(date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16) : '');
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      }}>Edit limits</button><button disabled={busy} onClick={() => toggle(promo)} className="border rounded p-2">{promo.isActive ? 'Disable' : 'Enable'}</button></td></tr>)}
+      }}>Edit limits</button><button disabled={busy} onClick={() => toggle(promo)} className="border rounded p-2">{promo.isActive ? 'Disable' : 'Enable'}</button><button disabled={busy} onClick={() => remove(promo)} className="border border-red-300 text-red-600 rounded p-2 disabled:opacity-50">Remove</button></td></tr>)}
     </tbody></table></div>
   </main>;
 }

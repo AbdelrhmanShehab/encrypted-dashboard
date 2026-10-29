@@ -7,7 +7,7 @@ export async function GET(request) {
   if (actor instanceof NextResponse) return actor;
   const db = getAdminDb();
   const [snapshot, products, categories] = await Promise.all([db.collection('offers').where('kind', '==', 'promo').get(), db.collection('products').get(), db.collection('categories').get()]);
-  return NextResponse.json({ codes: snapshot.docs.map(doc => ({ ...doc.data(), code: doc.id })), products: products.docs.map(doc => ({ id: doc.id, name: doc.data().title || doc.id })), categories: categories.docs.map(doc => ({ id: doc.data().slug || doc.id, name: doc.data().name || doc.id })) });
+  return NextResponse.json({ codes: snapshot.docs.filter(doc => !doc.data().deletedAt).map(doc => ({ ...doc.data(), code: doc.id })), products: products.docs.map(doc => ({ id: doc.id, name: doc.data().title || doc.id })), categories: categories.docs.map(doc => ({ id: doc.data().slug || doc.id, name: doc.data().name || doc.id })) });
 }
 
 export async function POST(request) {
@@ -34,7 +34,7 @@ export async function PATCH(request) {
     await getAdminDb().runTransaction(async transaction => {
       const ref = getAdminDb().collection('offers').doc(body.code);
       const snapshot = await transaction.get(ref);
-      if (!snapshot.exists || snapshot.data().kind !== 'promo') throw new Error('Missing promo');
+      if (!snapshot.exists || snapshot.data().kind !== 'promo' || snapshot.data().deletedAt) throw new Error('Missing promo');
       if (body.maxUses != null && body.maxUses < (snapshot.data().usedCount || 0)) throw new Error('Limit below uses');
       const changes = {};
       for (const key of ['isActive', 'expiresAt', 'maxUses']) if (body[key] !== undefined) changes[key] = body[key];
@@ -43,4 +43,22 @@ export async function PATCH(request) {
     });
     return NextResponse.json({ success: true });
   } catch { return NextResponse.json({ error: 'Could not update promo code.' }, { status: 409 }); }
+}
+
+export async function DELETE(request) {
+  const actor = await verifyAuth(request, ['admin', 'worker']);
+  if (actor instanceof NextResponse) return actor;
+  const body = await request.json().catch(() => null);
+  if (!body || !/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(body.code || '')) return NextResponse.json({ error: 'Invalid promo code.' }, { status: 400 });
+  try {
+    const db = getAdminDb();
+    const found = await db.runTransaction(async transaction => {
+      const ref = db.collection('offers').doc(body.code);
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists || snapshot.data().kind !== 'promo') return false;
+      if (!snapshot.data().deletedAt) transaction.update(ref, { isActive: false, deletedAt: new Date().toISOString(), deletedBy: actor.uid });
+      return true;
+    });
+    return found ? NextResponse.json({ success: true }) : NextResponse.json({ error: 'Promo code not found.' }, { status: 404 });
+  } catch { return NextResponse.json({ error: 'Could not remove promo code. Please try again.' }, { status: 500 }); }
 }
