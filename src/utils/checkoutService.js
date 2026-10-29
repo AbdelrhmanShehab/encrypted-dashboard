@@ -6,7 +6,8 @@ function trustedAmount(value, label) {
   if (!Number.isFinite(n) || n < 0 || n > 1000000000) throw new CheckoutError(label + ' is not configured correctly. Please contact the store.', 409);
   return money(n);
 }
-export async function createCheckout(db, raw, key, identity = null, now = new Date()) {
+/** @param {any} db @param {any} raw @param {string} key @param {{uid?: string, email?: string, email_verified?: boolean} | null} identity */
+export async function createCheckout(db, raw, key, identity = null, now = new Date(), preview = false) {
   if (typeof key !== 'string' || !/^[a-zA-Z0-9-]{16,100}$/.test(key)) throw new CheckoutError('Refresh checkout and try again. A checkout reference is required.');
   const input = sanitizeCheckout(raw);
   const fingerprint = createHash('sha256').update(JSON.stringify({ ...input, payment: { method: input.payment.method }, uid: identity?.uid || null })).digest('hex');
@@ -27,11 +28,22 @@ export async function createCheckout(db, raw, key, identity = null, now = new Da
     const citySnap = await transaction.get(db.collection('cities').doc(input.delivery.city));
     if (!citySnap.exists || citySnap.data().isActive === false) throw new CheckoutError('Choose an available delivery city.', 400, { city: 'Choose an available delivery city.' });
     const shipping = trustedAmount(citySnap.data().fee, 'Delivery fee');
-    let offer = null;
+    let offer = null, offerRef = null;
     if (input.couponCode) {
-      const snap = await transaction.get(db.collection('offers').doc(input.couponCode));
+      offerRef = db.collection('offers').doc(input.couponCode);
+      let snap = await transaction.get(offerRef);
+      if (!snap.exists && input.couponCode !== input.couponCode.toUpperCase()) {
+        offerRef = db.collection('offers').doc(input.couponCode.toUpperCase());
+        snap = await transaction.get(offerRef);
+        if (snap.exists && snap.data().kind === 'promo') input.couponCode = input.couponCode.toUpperCase();
+        else throw new CheckoutError('Discount code is not valid.');
+      }
       if (!snap.exists) throw new CheckoutError('Discount code is not valid.');
       offer = snap.data();
+      if (!offer.isPersonal && offer.kind !== 'promo') throw new CheckoutError('This offer is already included in product prices.');
+      const used = offer.usedCount ?? 0;
+      if (!Number.isSafeInteger(used) || used < 0 || offer.maxUses != null && (!Number.isSafeInteger(offer.maxUses) || offer.maxUses < 1)) throw new CheckoutError('Discount usage is not configured correctly.', 409);
+      if (offer.maxUses != null && used >= offer.maxUses) throw new CheckoutError('This discount code has reached its usage limit.');
       const expiry = offer.expiresAt?.toMillis?.() ?? (offer.expiresAt ? Date.parse(offer.expiresAt) : null);
       if (offer.isActive !== true || expiry !== null && (!Number.isFinite(expiry) || expiry <= now.getTime())) throw new CheckoutError('Discount code is not active.');
       if (offer.isPersonal && (!identity?.email_verified || !identity?.email || identity.email.toLowerCase() !== String(offer.personalEmail).toLowerCase())) throw new CheckoutError('This code is not available for your account.');
@@ -77,6 +89,9 @@ export async function createCheckout(db, raw, key, identity = null, now = new Da
       totals: { subtotal, shipping, discount, total }, originalTotals: { subtotal, shipping, discount, total }, payment, contact: input.contact, delivery: input.delivery,
       customer: { name: [input.delivery.firstName, input.delivery.lastName].join(' '), email: input.contact.email, phone: input.delivery.phone, city: input.delivery.city, address: input.delivery.address }, notes: input.notes, createdAt: now, updatedAt: now, financialVersion: 2 };
     if (offer) order.coupon = { code: input.couponCode, discountAmount: discount };
+    if (preview) return { totals: order.totals, payment: { depositAmount: payment.depositAmount }, couponCode: input.couponCode };
+    if (raw.quotedTotal !== undefined && (raw.quotedTotal !== total || raw.quotedDeposit !== payment.depositAmount)) throw new CheckoutError('Checkout amounts changed. Review the updated payment amount before confirming.', 409);
+    if (offerRef) transaction.update(offerRef, { usedCount: (offer.usedCount ?? 0) + 1, lastUsedAt: now });
     for (const { ref, data } of products.values()) transaction.update(ref, { variants: data.variants, totalStock: data.variants.reduce((sum, variant) => sum + variant.stock, 0) });
     transaction.set(orderRef, order);
     transaction.set(receiptRef, { fingerprint, orderId: orderRef.id, createdAt: now });

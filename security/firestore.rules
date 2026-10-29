@@ -20,6 +20,13 @@ service cloud.firestore {
       allow read: if id in ['website', 'tracking'] || admin();
       allow write: if id == 'website' && admin();
     }
+    // Promo administration and counters are server-only. Legacy catalogue offers stay staff-managed.
+    match /offers/{id} {
+      allow read: if staff();
+      allow create: if staff() && (!('kind' in request.resource.data) || request.resource.data.kind != 'promo');
+      allow update: if staff() && (!('kind' in resource.data) || resource.data.kind != 'promo') && (!('kind' in request.resource.data) || request.resource.data.kind != 'promo');
+      allow delete: if staff() && (!('kind' in resource.data) || resource.data.kind != 'promo');
+    }
     match /orders/{id} { allow read: if staff(); allow write: if false; }
     match /activity_logs/{id} {
       allow read: if admin();

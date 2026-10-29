@@ -22,6 +22,7 @@ const menuSections = [
     items: [
       { title: "Orders", icon: "shopping-bag", href: "/orders", roles: ["admin", "worker"] },
       { title: "Refunds & Returns", icon: "shopping-bag", href: "/refunds", roles: ["admin", "worker"] },
+      { title: "Promo codes", icon: "tag", href: "/promocodes", roles: ["admin", "worker"] },
       { title: "Offers", icon: "tag", href: "/offers", roles: ["admin", "worker"] },
       { title: "Leads", icon: "target", href: "/leads", roles: ["admin"] },
       { title: "Shipping", icon: "truck", href: "/shipping", roles: ["admin", "worker"] },

@@ -75,7 +75,7 @@ function OffersContent() {
         try {
             const q = query(collection(db, "offers"), orderBy("createdAt", "desc"));
             const snap = await getDocs(q);
-            const offersData = snap.docs.map(doc => ({
+            const offersData = snap.docs.filter(doc => doc.data().kind !== "promo").map(doc => ({
                 id: doc.id,
                 ...doc.data()
             }));
