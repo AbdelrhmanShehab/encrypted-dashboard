@@ -13,6 +13,7 @@ const menuSections = [
   {
     label: "Main",
     items: [
+      { title: "Homepage sections", icon: "home", href: "/homepage", roles: ["admin"] },
       { title: "Dashboard", icon: "home", href: "/dashboard", roles: ["admin", "worker"] },
       { title: "Business Overview", icon: "presentation-chart-line", href: "/business-overview", roles: ["admin"] },
     ],

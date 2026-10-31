@@ -1,4 +1,5 @@
 "use client";
+import OrderDiscount from "../../components/OrderDiscount";
 import InfoTip from "../../components/InfoTip";
 
 import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
@@ -926,6 +927,7 @@ function OrdersContent() {
 
                       <td className="p-4 text-sm font-semibold text-gray-900 dark:text-white">
                         {order.totals?.total?.toLocaleString()} EGP
+                        <OrderDiscount order={order} compact />
                       </td>
 
                       <td className="p-4 text-center">
@@ -1412,6 +1414,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                   <span>Shipping</span>
                   <span className="font-medium text-gray-900 dark:text-white">{order.totals?.shipping?.toLocaleString()} EGP</span>
                 </div>
+                <OrderDiscount order={order} />
                 <div className="flex justify-between text-base font-black pt-3 text-gray-900 border-t border-gray-50 dark:text-white dark:border-gray-800">
                   <span>Grand Total</span>
                   <span className="text-emerald-600 dark:text-emerald-400">{order.totals?.total?.toLocaleString()} EGP</span>
