@@ -68,7 +68,7 @@ export default function LineChart({ users = [] }) {
         display: false,
       },
       tooltip: {
-        backgroundColor: "#1a1b23",
+        backgroundColor: "#0a0a0a",
         titleColor: "#fff",
         bodyColor: "#fff",
         padding: 12,

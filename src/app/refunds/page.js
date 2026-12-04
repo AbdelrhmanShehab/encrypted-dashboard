@@ -25,7 +25,7 @@ function Refunds() {
   const pages = Math.max(1, Math.ceil(filtered.length / 20));
   const current = Math.min(page, pages);
   const money = value => Number(value || 0).toLocaleString('en-GB', { style: 'currency', currency: 'EGP' });
-  return <main className="min-h-screen bg-slate-50 p-4 md:p-8 dark:bg-[#1a1b23] dark:text-white"><div className="mx-auto max-w-7xl space-y-6">
+  return <main className="min-h-screen bg-slate-50 p-4 md:p-8 dark:bg-[#0a0a0a] dark:text-white"><div className="mx-auto max-w-7xl space-y-6">
     <header><h1 className="text-3xl font-bold">Refunds &amp; returns<InfoTip label="Refunds and returns">A return means an item came back. A refund means money was paid back. This page shows both.</InfoTip></h1><p className="mt-2 text-sm text-slate-500">See returned items, customer details and the original order in one place.</p></header>
     <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Returned item value is shown before discounts. It does not confirm money was refunded. Payment details appear only when recorded.</p>
     {error ? <p role="alert" className="text-rose-600">Returns could not load. Please refresh or check your access.</p> : loading ? <p role="status">Loading returns...</p> : <>

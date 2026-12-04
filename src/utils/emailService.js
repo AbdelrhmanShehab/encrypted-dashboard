@@ -5,7 +5,7 @@ const getEnvVars = () => {
         gmailUser: process.env.GMAIL_USER || process.env.EMAIL_USER,
         gmailPass: process.env.GMAIL_PASS || process.env.EMAIL_PASSWORD,
         adminEmail: process.env.ADMIN_EMAIL,
-        baseUrl: process.env.NEXT_PUBLIC_BASE_URL || 'https://hedoomyy.com'
+        baseUrl: process.env.NEXT_PUBLIC_BASE_URL || ''
     };
 };
 
@@ -60,7 +60,7 @@ const generateOrderHTML = (order, isCustomer = false, statusUpdate = false) => {
   ` : '';
 
   const isCancelled = status === 'cancelled' || status === 'payment_rejected';
-  const headerColor = isCancelled ? '#e53e3e' : '#1a1b23';
+  const headerColor = isCancelled ? '#e53e3e' : '#0a0a0a';
   const headerBg = isCancelled ? '#fff5f5' : '#ffffff';
 
   return `
@@ -80,13 +80,13 @@ const generateOrderHTML = (order, isCustomer = false, statusUpdate = false) => {
           .details { margin-top: 20px; font-size: 0.9em; color: ${isCancelled ? '#666' : '#333'}; }
           .footer { text-align: center; margin-top: 30px; font-size: 0.8em; color: #777; }
           .btn { display: inline-block; padding: 12px 25px; background: ${headerColor}; color: #fff !important; text-decoration: none; border-radius: 8px; margin-top: 20px; font-weight: bold; }
-          .status-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-size: 0.85em; font-weight: bold; text-transform: uppercase; background: ${isCancelled ? '#e53e3e' : '#f3e8ff'}; color: ${isCancelled ? '#ffffff' : '#1a1b23'}; border: 1px solid ${isCancelled ? '#e53e3e' : '#e9d5ff'}; }
+          .status-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-size: 0.85em; font-weight: bold; text-transform: uppercase; background: ${isCancelled ? '#e53e3e' : '#f3e8ff'}; color: ${isCancelled ? '#ffffff' : '#0a0a0a'}; border: 1px solid ${isCancelled ? '#e53e3e' : '#e9d5ff'}; }
         </style>
       </head>
       <body>
         <div class="container">
           <div class="header">
-            <h1>Hedoomyy Store</h1>
+            <h1>Encrypted Store</h1>
             <div class="status-message">${statusMessage}</div>
             <div class="status-badge">${String(status || 'pending').replace('_', ' ')}</div>
           </div>
@@ -122,7 +122,7 @@ const generateOrderHTML = (order, isCustomer = false, statusUpdate = false) => {
           `}
 
           <div class="footer">
-            <p>&copy; ${new Date().getFullYear()} Hedoomyy Store. All rights reserved.</p>
+            <p>&copy; ${new Date().getFullYear()} Encrypted Store. All rights reserved.</p>
           </div>
         </div>
       </body>
@@ -161,7 +161,7 @@ export const sendOrderConfirmationEmail = async (order) => {
     if (adminEmail) {
       console.log(`📧 [EmailService] Sending email to admin: ${adminEmail}`);
       await transporter.sendMail({
-        from: `"Hedoomyy Admin" <${gmailUser}>`,
+        from: `"Encrypted Admin" <${gmailUser}>`,
         to: adminEmail,
         subject: `🛒 New Order #${orderId}`,
         html: generateOrderHTML(order, false),
@@ -173,9 +173,9 @@ export const sendOrderConfirmationEmail = async (order) => {
     if (customerEmail) {
       console.log(`📧 [EmailService] Sending email to customer: ${customerEmail}`);
       await transporter.sendMail({
-        from: `"Hedoomyy Store" <${gmailUser}>`,
+        from: `"Encrypted Store" <${gmailUser}>`,
         to: customerEmail,
-        subject: "Your Order Confirmation - Hedoomyy",
+        subject: "Your Order Confirmation - Encrypted",
         html: generateOrderHTML(order, true),
         text: `Thank you for your order, ${order.delivery?.firstName}! Your order ID is ${order.id}.`,
       });
@@ -207,7 +207,7 @@ export const sendOrderStatusUpdateEmail = async (order) => {
       const subject = `Order #${orderId} Status Update: ${status ? status.toUpperCase() : "UPDATED"}`;
       console.log(`📧 [EmailService] Sending status update email to customer: ${customerEmail}`);
       await transporter.sendMail({
-        from: `"Hedoomyy Store" <${gmailUser}>`,
+        from: `"Encrypted Store" <${gmailUser}>`,
         to: customerEmail,
         subject: subject,
         html: generateOrderHTML(order, true, true),
@@ -238,7 +238,7 @@ export const sendPaymentConfirmationEmail = async (order) => {
       const subject = `Payment Verified - Order #${orderId} is being processed`;
       console.log(`📧 [EmailService] Sending payment confirmation email to customer: ${customerEmail}`);
       await transporter.sendMail({
-        from: `"Hedoomyy Store" <${gmailUser}>`,
+        from: `"Encrypted Store" <${gmailUser}>`,
         to: customerEmail,
         subject: subject,
         html: generateOrderHTML({ ...order, status: 'payment_confirmed' }, true, true),
@@ -276,14 +276,14 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
             .price-wrap { margin-top: 15px; }
             .original-price { text-decoration: line-through; color: #a0aec0; font-size: 16px; }
             .new-price { font-size: 28px; font-weight: bold; color: #1a202c; display: block; margin-top: 5px; }
-            .btn { display: inline-block; background-color: #1a1b23; color: #ffffff !important; padding: 14px 30px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 16px; margin-top: 25px; }
+            .btn { display: inline-block; background-color: #0a0a0a; color: #ffffff !important; padding: 14px 30px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 16px; margin-top: 25px; }
             .footer { text-align: center; font-size: 12px; color: #718096; margin-top: 30px; border-top: 1px solid #edf2f7; padding-top: 20px; }
           </style>
         </head>
         <body>
           <div class="container">
             <div class="header">
-              <h1 style="color: #1a1b23; margin: 0;">Hedoomyy Store</h1>
+              <h1 style="color: #0a0a0a; margin: 0;">Encrypted Store</h1>
             </div>
             <div class="content">
               <h2>Exclusive Offer Just for You!</h2>
@@ -302,7 +302,7 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
             </div>
             <div class="footer">
               <p>This is a personalized offer for ${email}. Don't miss out!</p>
-              <p>&copy; ${new Date().getFullYear()} Hedoomyy Store. All rights reserved.</p>
+              <p>&copy; ${new Date().getFullYear()} Encrypted Store. All rights reserved.</p>
             </div>
           </div>
         </body>
@@ -310,7 +310,7 @@ export const sendSpecialOfferEmail = async ({ email, productName, discount, newP
     `;
 
     await transporter.sendMail({
-      from: `"Hedoomyy Store" <${gmailUser}>`,
+      from: `"Encrypted Store" <${gmailUser}>`,
       to: email,
       subject: subject,
       html: html,

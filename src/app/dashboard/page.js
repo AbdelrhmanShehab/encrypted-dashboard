@@ -128,7 +128,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
   if (!user) return null;
 
   return (
-    <main className="min-h-screen bg-[#f6f7fb] px-8 py-10 dark:bg-[#1a1b23] dark:text-white">
+    <main className="min-h-screen bg-[#f6f7fb] px-8 py-10 dark:bg-[#0a0a0a] dark:text-white">
       {/* HEADER */}
       <div className="mb-10 flex justify-between items-end">
         <div>
@@ -164,7 +164,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-12">
 
         {/* RECENT PRODUCTS */}
-        <div className="bg-white rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+        <div className="bg-white rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#0a0a0a] dark:border-gray-800">
           <div className="flex justify-between items-center mb-8">
             <h2 className="text-xl font-bold text-gray-900">Recent Products<InfoTip label="Recent Products" /></h2>
             <Link href="/products" className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full transition-colors">
@@ -232,7 +232,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
         </div>
 
         {/* RECENT ORDERS */}
-        <div className="bg-white rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+        <div className="bg-white rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#0a0a0a] dark:border-gray-800">
           <div className="flex justify-between items-center mb-8">
             <h2 className="text-xl font-bold text-gray-900">Recent Orders<InfoTip label="Recent Orders" /></h2>
             <Link href="/orders" className="text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 px-3 py-1.5 rounded-full transition-colors">
@@ -297,7 +297,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mt-12 mb-12">
 
           {/* LIVE NOW DETAILS */}
-          <div className="bg-white w-full rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+          <div className="bg-white w-full rounded-3xl shadow-sm p-5 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#0a0a0a] dark:border-gray-800">
             <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
               <h2 className="text-xl font-bold text-gray-900">Live Now Details<InfoTip label="Live Now Details" /></h2>
               <span className="flex items-center gap-2 text-[10px] font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full uppercase tracking-widest">
@@ -330,7 +330,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
           </div>
 
           {/* ACTIVE CARTS DETAILS */}
-          <div className="bg-white w-full rounded-3xl shadow-sm p-4 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#1a1b23] dark:border-gray-800">
+          <div className="bg-white w-full rounded-3xl shadow-sm p-4 md:p-8 border border-gray-100 flex flex-col h-full dark:bg-[#0a0a0a] dark:border-gray-800">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-gray-900">Carts in the last 24 hours<InfoTip label="Recent carts">People who added items to a cart in the last 24 hours and have not finished buying. Old carts drop out automatically.</InfoTip></h2>
               <Link href="/leads" className="text-xs font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full transition-colors">
@@ -397,7 +397,7 @@ const DashboardCard = memo(function DashboardCard({ title, value, highlighted, o
     <div
       onClick={onClick}
       className={`bg-white rounded-2xl p-6 shadow-sm border transition ${highlighted ? "border-indigo-500 ring-4 ring-indigo-50 shadow-md" : "border-gray-100 dark:border-gray-800"
-        } hover:shadow-md dark:bg-[#1a1b23] ${className}`}
+        } hover:shadow-md dark:bg-[#0a0a0a] ${className}`}
     >
       <div className="flex justify-between items-start mb-2">
         <p className="text-sm text-gray-500 dark:text-gray-400">{title}<InfoTip label={title}>{({ "Live Now": "People who were active in the last two minutes.", "Active Carts": "People with a cart from the last 24 hours who have not finished buying.", "Products": "Products currently marked active.", "Orders": "All recorded orders.", "Revenue": "Product price x ordered pieces, before returns, discounts and costs. Cancelled orders and delivery fees are excluded. This is not collected cash.", "Low Stock": "Products with only one to four items left." })[title] || "A quick view of your store."}</InfoTip></p>
@@ -423,7 +423,7 @@ function LowStockModal({ products, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col dark:bg-[#1a1b23] dark:border dark:border-gray-800">
+      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col dark:bg-[#0a0a0a] dark:border dark:border-gray-800">
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">Low Stock Items<InfoTip label="Low Stock Items" /></h2>
           <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors dark:hover:bg-gray-700">

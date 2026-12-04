@@ -207,7 +207,7 @@ function CustomersContent() {
     };
 
     return (
-        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
+        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#0a0a0a] dark:text-white">
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -231,7 +231,7 @@ function CustomersContent() {
                     </div>
                 </header>
 
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-[#1a1b23] dark:border-gray-800">
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-[#0a0a0a] dark:border-gray-800">
                     <table className="w-full min-w-[800px] text-left border-collapse">
                         <thead>
                             <tr className="bg-gray-50/50 border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700">
@@ -347,7 +347,7 @@ function CustomerProfileModal({ customer, onClose }) {
     return (
         <>
             <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-                <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] dark:bg-[#1a1b23] dark:border dark:border-gray-800">
+                <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] dark:bg-[#0a0a0a] dark:border dark:border-gray-800">
 
                     {/* MODAL HEADER */}
                     <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
@@ -401,7 +401,7 @@ function CustomerProfileModal({ customer, onClose }) {
 
                             <div className="border border-gray-100 rounded-xl overflow-hidden flex-1 dark:border-gray-800 shadow-sm">
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-left bg-white dark:bg-[#1a1b23]">
+                                    <table className="w-full text-left bg-white dark:bg-[#0a0a0a]">
                                         <thead>
                                             <tr className="bg-gray-50/80 border-b border-gray-100 dark:bg-gray-800/80 dark:border-gray-700">
                                                 <th className="p-3 text-xs font-semibold text-gray-500 uppercase">Order ID<InfoTip label="Order ID" /></th>
@@ -513,7 +513,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
 
     return (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
-            <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[95vh] flex flex-col dark:bg-[#1a1b23] dark:border dark:border-gray-800 border border-gray-100">
+            <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[95vh] flex flex-col dark:bg-[#0a0a0a] dark:border dark:border-gray-800 border border-gray-100">
 
                 {/* MODAL HEADER */}
                 <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 dark:bg-gray-800/70 dark:border-gray-700">
@@ -738,7 +738,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                                     {(order.items || []).map((item, idx) => (
                                         <div
                                             key={idx}
-                                            className={`p-3.5 flex items-center gap-3 bg-white dark:bg-[#1a1b23] ${isCancelled ? "opacity-70" : ""
+                                            className={`p-3.5 flex items-center gap-3 bg-white dark:bg-[#0a0a0a] ${isCancelled ? "opacity-70" : ""
                                                 }`}
                                         >
                                             <div className="relative w-12 h-12 bg-gray-50 rounded-lg flex-shrink-0 overflow-hidden border border-gray-100 dark:bg-gray-800 dark:border-gray-700">

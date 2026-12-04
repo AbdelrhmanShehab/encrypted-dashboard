@@ -74,7 +74,7 @@ function ActivityContent() {
     };
 
     return (
-        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
+        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#0a0a0a] dark:text-white">
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8">
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Activity Logs<InfoTip label="Activity Logs" /></h1>
@@ -83,7 +83,7 @@ function ActivityContent() {
                     </p>
                 </header>
 
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#1a1b23] dark:border-gray-800">
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#0a0a0a] dark:border-gray-800">
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[800px] text-left border-collapse">
                             <thead>

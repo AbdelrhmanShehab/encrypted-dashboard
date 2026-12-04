@@ -429,7 +429,7 @@ function FinanceContent() {
   /* ─── CHART OPTIONS ───────────────────────────────────── */
   const lineOpts = {
     responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#1a1b23", padding: 12, cornerRadius: 10 } },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#0a0a0a", padding: 12, cornerRadius: 10 } },
     scales: {
       y: { beginAtZero: true, grid: { color: "rgba(0,0,0,0.05)" }, ticks: { callback: (v) => `${(v / 1000).toFixed(0)}k` } },
       x: { grid: { display: false } },
@@ -438,7 +438,7 @@ function FinanceContent() {
 
   const barOpts = {
     responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#1a1b23", padding: 12, cornerRadius: 10 } },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: "#0a0a0a", padding: 12, cornerRadius: 10 } },
     scales: {
       y: { beginAtZero: true, grid: { color: "rgba(0,0,0,0.05)" }, ticks: { callback: (v) => `${(v / 1000).toFixed(0)}k` } },
       x: { grid: { display: false } },
@@ -458,7 +458,7 @@ function FinanceContent() {
 
   /* ─── RENDER ──────────────────────────────────────────── */
   return (
-    <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
+    <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#0a0a0a] dark:text-white">
       <div className="max-w-7xl mx-auto">
 
         {/* HEADER */}
@@ -571,7 +571,7 @@ function FinanceContent() {
             </div>
 
             {/* PERIOD SUMMARY BANNER */}
-            <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
+            <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xs font-black uppercase tracking-widest text-gray-400">Selected Period Summary<InfoTip label="Selected Period Summary" /></h2>
                 <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
@@ -594,7 +594,7 @@ function FinanceContent() {
             {/* CHARTS ROW */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
               {/* Revenue over time */}
-              <div className="lg:col-span-2 bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
+              <div className="lg:col-span-2 bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Revenue Over Time<InfoTip label="Revenue Over Time" /></h3>
                 <p className="text-xs text-gray-400 mb-4">Last 6 months · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
                 <div className="h-64">
@@ -607,7 +607,7 @@ function FinanceContent() {
               </div>
 
               {/* Expense distribution */}
-              <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Expense Distribution<InfoTip label="Expense Distribution" /></h3>
                 <p className="text-xs text-gray-400 mb-4">By category</p>
                 <div className="h-64">
@@ -621,7 +621,7 @@ function FinanceContent() {
             </div>
 
             {/* Profit Trend */}
-            <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
+            <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 mb-8 shadow-sm">
               <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1">Profit Trend<InfoTip label="Profit Trend" /></h3>
               <p className="text-xs text-gray-400 mb-4">Last 6 months — green = profit, red = loss · <span className="font-bold text-indigo-500">{REVENUE_MODE_CONFIG[revenueMode].shortLabel}</span></p>
               <div className="h-56">
@@ -634,7 +634,7 @@ function FinanceContent() {
             </div>
 
             {/* MONTHLY REPORTS */}
-            <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm mb-8">
+            <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm mb-8">
               <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white">Monthly Reports<InfoTip label="Monthly Reports" /></h3>
                 <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
@@ -671,7 +671,7 @@ function FinanceContent() {
 
             {/* SMART INSIGHTS */}
             {insights.length > 0 && (
-              <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm mb-8">
+              <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm mb-8">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-4">💡 Smart Insights<InfoTip label="💡 Smart Insights" /></h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {insights.map((ins, i) => (
@@ -685,7 +685,7 @@ function FinanceContent() {
             )}
 
             {/* DAILY CASH FLOW ACTIVITY */}
-            <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm mb-8">
+            <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-6 shadow-sm mb-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
                 <h3 className="text-sm font-bold text-gray-800 dark:text-white">⏳ Today's Cash Flow Activity <span className="text-xs font-normal text-gray-400 ml-2">(Resets Daily)</span></h3>
                 {metrics?.todaysActivity?.length > 0 && (
@@ -695,7 +695,7 @@ function FinanceContent() {
                       <span className="text-emerald-600 dark:text-emerald-400">Cash: +{metrics.todaysTotalCashIn.toLocaleString()}</span>
                     </div>
                     <span className="text-rose-600 dark:text-rose-400">Total Out: -{metrics.todaysTotalOut.toLocaleString()}</span>
-                    <span className={`px-2 py-1 rounded bg-white dark:bg-[#1a1b23] shadow-sm ${metrics.todaysNet >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                    <span className={`px-2 py-1 rounded bg-white dark:bg-[#0a0a0a] shadow-sm ${metrics.todaysNet >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
                       Net To-date: {metrics.todaysNet >= 0 ? "+" : ""}{metrics.todaysNet.toLocaleString()} EGP
                     </span>
                   </div>
@@ -711,7 +711,7 @@ function FinanceContent() {
 
                     return (
                       <div key={act.id} className="relative group">
-                        <div className={`absolute -left-[31px] ${act.iconColorClass} w-8 h-8 rounded-full flex items-center justify-center border-4 border-white dark:border-[#1a1b23] z-10`}>
+                        <div className={`absolute -left-[31px] ${act.iconColorClass} w-8 h-8 rounded-full flex items-center justify-center border-4 border-white dark:border-[#0a0a0a] z-10`}>
                           <span className="text-sm">{act.icon}</span>
                         </div>
 
@@ -780,7 +780,7 @@ function KpiCard({ label, value, color, icon, note }) {
     rose: "from-rose-500 to-rose-600",
   };
   return (
-    <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
+    <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-3 mb-3">
         <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${colorMap[color] || colorMap.indigo} flex items-center justify-center text-base`}>
           {icon}
@@ -863,7 +863,7 @@ function ExpenseManager({ expenses, user, deletingId, onDelete, onAdd }) {
       </div>
 
       {/* Expense table */}
-      <div className="bg-white dark:bg-[#1a1b23] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm">
         {filtered.length === 0 ? (
           <div className="py-24 text-center text-gray-400">
             <p className="text-3xl mb-2">📭</p>
@@ -985,7 +985,7 @@ function AddExpenseModal({ user, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-[#1a1b23] border dark:border-gray-800 w-full max-w-md rounded-2xl shadow-2xl animate-in fade-in zoom-in duration-200">
+      <div className="bg-white dark:bg-[#0a0a0a] border dark:border-gray-800 w-full max-w-md rounded-2xl shadow-2xl animate-in fade-in zoom-in duration-200">
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <h2 className="text-lg font-bold dark:text-white">Add Expense<InfoTip label="Add Expense" /></h2>

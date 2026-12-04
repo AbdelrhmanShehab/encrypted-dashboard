@@ -3,7 +3,7 @@ import InfoTip from "./InfoTip";
 // components/StatusCard.js
 const StatusCard = ({ title, value, secondaryValue, iconSrc, trend }) => {
   return (
-    <div className="bg-white rounded-lg shadow w-full p-4 flex flex-col dark:text-white dark:bg-[#1a1b23]">
+    <div className="bg-white rounded-lg shadow w-full p-4 flex flex-col dark:text-white dark:bg-[#0a0a0a]">
       <div className="flex justify-between items-start">
         <h3 className="text-gray-500 text-sm font-medium dark:text-white">{title}<InfoTip label={title} /></h3>
         {iconSrc && (

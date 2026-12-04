@@ -61,7 +61,7 @@ function CreateUserContent() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#0d1321] rounded-lg shadow">
+    <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#000000] rounded-lg shadow">
       <h1 className="text-2xl font-bold mb-4">Create Employee<InfoTip label="Create Employee" /></h1>
 
       {error && <p className="text-red-500 mb-3">{error}</p>}

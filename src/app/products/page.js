@@ -348,7 +348,7 @@ function ProductsContent() {
   }, [totalPages, safePage]);
 
   return (
-    <main className="p-4 md:p-8 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
+    <main className="p-4 md:p-8 bg-gray-50 min-h-screen dark:bg-[#0a0a0a] dark:text-white">
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <div>
@@ -524,7 +524,7 @@ function ProductsContent() {
       </div>
 
       {/* TABLE */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#1a1b23] dark:border-gray-800">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#0a0a0a] dark:border-gray-800">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-gray-50/75 text-gray-500 uppercase text-xs border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400">
@@ -812,7 +812,7 @@ function ProductsContent() {
       {/* DELETE MODAL */}
       {productToDelete && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-[100] p-4">
-          <div className="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl dark:bg-[#1a1b23] dark:border dark:border-gray-800 dark:text-white">
+          <div className="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl dark:bg-[#0a0a0a] dark:border dark:border-gray-800 dark:text-white">
             <h2 className="text-lg font-bold mb-2">Delete Product Permanently?<InfoTip label="Delete Product Permanently?" /></h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
               Are you sure you want to delete this product? It will be removed from your store catalog.

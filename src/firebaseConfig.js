@@ -4,13 +4,15 @@ import { initializeFirestore, getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getMessaging } from "firebase/messaging";
 
+// Point these at the Encrypted Firebase project (same NEXT_PUBLIC_FIREBASE_* values the
+// storefront uses). The literals are the previous project, kept only as a fallback.
 const firebaseConfig = {
-  apiKey: "AIzaSyCQa6Nx0YPRM6v4A9-mXlIFP0-Gw_MSPCg",
-  authDomain: "hedoomyy.firebaseapp.com",
-  projectId: "hedoomyy",
-  storageBucket: "gs://hedoomyy.firebasestorage.app",
-  messagingSenderId: "298566845163",
-  appId: "1:298566845163:web:5c284e9ce1f53bc33474ae",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyCQa6Nx0YPRM6v4A9-mXlIFP0-Gw_MSPCg",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "hedoomyy.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "hedoomyy",
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "gs://hedoomyy.firebasestorage.app",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "298566845163",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:298566845163:web:5c284e9ce1f53bc33474ae",
 };
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);

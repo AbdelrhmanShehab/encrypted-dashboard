@@ -8,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { doc, updateDoc, setDoc, getDoc } from "firebase/firestore";
 import { useDocument } from "react-firebase-hooks/firestore";
 import { db } from "../firebaseConfig";
-import hedoomy from "../../public/images/hedoomyybanner.png";
+import encryptedLogo from "../../public/images/encrypted-logo.png";
 const menuSections = [
   {
     label: "Main",
@@ -172,13 +172,13 @@ const Sidebar = memo(function Sidebar({ visible, onClose }) {
     <aside
       className={`
         z-40 fixed top-0 left-0
-        w-64 bg-white h-[100vh] border-r border-gray-100 shadow-xl dark:bg-[#0D1321] dark:border-gray-800
+        w-64 bg-white h-[100vh] border-r border-gray-100 shadow-xl dark:bg-[#000000] dark:border-gray-800
         transition-all duration-300 ease-in-out
         ${visible ? "translate-x-0 md:relative" : "-translate-x-full"}
       `}
     >
       <nav className="h-full overflow-y-auto custom-scrollbar p-6">
-        <Image className="mb-6" src={hedoomy} alt="" width={200} height={100} />
+        <Image className="mb-8 mt-2 h-auto w-[170px]" src={encryptedLogo} alt="Encrypted" width={170} height={27} priority />
 
         <div className="space-y-8">
           {filteredSections.map((section) => (

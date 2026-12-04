@@ -2,32 +2,62 @@
 
 @tailwind utilities;
 @custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * ENCRYPTED — black canvas, signal green, digital type.
+ * The dashboard's indigo accent scale is remapped onto Encrypted green, so
+ * every existing `indigo-*` utility picks up the brand without a rewrite.
+ * Light shades stay readable on white; bright shades are for dark surfaces.
+ */
+@theme {
+  --color-brand: #00f23a;
+  --color-brand-soft: #76ff86;
+  --color-ink: #000000;
+
+  --color-indigo-50: #ecfdf0;
+  --color-indigo-100: #d3fadd;
+  --color-indigo-200: #a6f5b8;
+  --color-indigo-300: #5cf57f;
+  --color-indigo-400: #00f23a;
+  --color-indigo-500: #00c92f;
+  --color-indigo-600: #00a327;
+  --color-indigo-700: #008220;
+  --color-indigo-800: #04641c;
+  --color-indigo-900: #0b3d17;
+  --color-indigo-950: #04210b;
+}
+
 :root {
-  --background: #fafafa;
-  --primary-text: #111827;
-  --secondry-text: #77758e;
-  --foreground: #111827;
+  --background: #f5f7f5;
+  --primary-text: #0a0a0a;
+  --secondry-text: #6b716b;
+  --foreground: #0a0a0a;
 }
 
 .dark:root,
 .dark {
-  --background: #1a1b23;
-  --primary-text: #ffffff;
-  --secondry-text: #a0aec0;
-  --foreground: #ffffff;
+  --background: #0a0a0a;
+  --primary-text: #f1f5f1;
+  --secondry-text: #9aa39a;
+  --foreground: #f1f5f1;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: #00f23a;
+  color: #000000;
 }
 
 button {

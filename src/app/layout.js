@@ -1,5 +1,5 @@
 // app/layout.js
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import ClientLayout from "../components/ClientLayout";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -7,31 +7,33 @@ import { UserProvider } from "../context/UserContext";
 import { AuthProvider } from "../context/AuthContext";
 import NotificationManager from "../components/NotificationManager";
 
-const geist = Geist({
+const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-plex-sans",
 });
 
-const geistMono = Geist_Mono({
+const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-geist-mono",
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
 });
 
 export const metadata = {
-  title: "Dashboard",
-  description: "Manage your business in one place",
+  title: "Encrypted Dashboard",
+  description: "Encrypted admin: manage orders, products and finance in one place",
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className="bg-[#fafafa] dark:bg-[#1a1b23]">
+    <html lang="en" className="bg-[#fafafa] dark:bg-[#0a0a0a]">
       <head>
         <link rel="manifest" href="/manifest.json" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="theme-color" content="#1a1b23" />
+        <meta name="theme-color" content="#000000" />
       </head>
-      <body className={`${geist.variable} ${geistMono.variable} antialiased`}>
+      <body className={`${plexSans.variable} ${plexMono.variable} antialiased`}>
         <AuthProvider>
           <ThemeProvider>
             <UserProvider>

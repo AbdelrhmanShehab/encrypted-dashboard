@@ -11,7 +11,7 @@ const ClientLayout = memo(function ClientLayout({ children }) {
   };
 
   return (
-    <div className="flex dark:bg-[#1a1b23]">
+    <div className="flex dark:bg-[#0a0a0a]">
       <Sidebar
         visible={sidebarVisible}
         onClose={() => setSidebarVisible(false)}

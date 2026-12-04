@@ -1,11 +1,11 @@
 {
-  "name": "Ecommerce Dashboard",
-  "short_name": "Dashboard",
+  "name": "Encrypted Dashboard",
+  "short_name": "Encrypted",
   "description": "Manage your business in one place",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1a1b23",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "/icon-192.png",

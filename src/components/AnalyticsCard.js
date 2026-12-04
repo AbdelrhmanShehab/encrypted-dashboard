@@ -12,7 +12,7 @@ const AnalyticsCard = memo(function AnalyticsCard({ title, value, icon, trend, t
   };
 
   return (
-    <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 transition-all hover:shadow-md dark:bg-[#1a1b23] dark:border-gray-800">
+    <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 transition-all hover:shadow-md dark:bg-[#0a0a0a] dark:border-gray-800">
       <div className="flex justify-between items-start mb-4">
         <div className={`p-3 rounded-2xl ${colorClasses[color] || colorClasses.blue}`}>
           {icon}

@@ -401,7 +401,7 @@ function BusinessOverviewContent() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-black tracking-tight text-indigo-950">
-                Hedoomy - Business Overview & Cashflow Report
+                Encrypted - Business Overview & Cashflow Report
               </h1>
               <p className="text-xs text-slate-500">
                 Period: {dateFilter.toUpperCase()} | Generated: {formatOverviewDate(new Date())}

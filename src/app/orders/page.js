@@ -699,7 +699,7 @@ function OrdersContent() {
 
 
   return (
-    <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
+    <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#0a0a0a] dark:text-white">
       <div className="max-w-7xl mx-auto">
         <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -823,7 +823,7 @@ function OrdersContent() {
         </div>
 
         {/* ORDERS TABLE CARD */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#1a1b23] dark:border-gray-800">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-[#0a0a0a] dark:border-gray-800">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] text-left border-collapse">
               <thead>
@@ -1102,7 +1102,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[95vh] flex flex-col dark:bg-[#1a1b23] dark:border dark:border-gray-800">
+      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[95vh] flex flex-col dark:bg-[#0a0a0a] dark:border dark:border-gray-800">
 
         {/* MODAL HEADER */}
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800 dark:border-gray-700">
@@ -1335,7 +1335,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-4">Order items</h3>
               <div className="border border-gray-100 rounded-xl overflow-hidden divide-y divide-gray-50 dark:border-gray-800 dark:divide-gray-800">
                 {(order.items || []).map((item, i) => (
-                  <div key={i} className={`p-4 flex items-center gap-4 bg-white hover:bg-gray-50/50 transition-colors dark:bg-[#1a1b23] dark:hover:bg-gray-800 ${isCancelled ? 'opacity-70' : ''}`}>
+                  <div key={i} className={`p-4 flex items-center gap-4 bg-white hover:bg-gray-50/50 transition-colors dark:bg-[#0a0a0a] dark:hover:bg-gray-800 ${isCancelled ? 'opacity-70' : ''}`}>
                     <div className="relative w-14 h-14 bg-gray-50 rounded-xl flex-shrink-0 overflow-hidden border border-gray-100 dark:bg-gray-800 dark:border-gray-700">
                       {item.image || item.productImage || (item.images && item.images[0]) ? (
                         <Image
@@ -1607,7 +1607,7 @@ function CancelConfirmationModal({ data, onConfirm, onDismiss, onReasonChange })
       onClick={onDismiss}
     >
       <div
-        className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-100 dark:border-gray-800 animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-100 dark:border-gray-800 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">
@@ -1711,7 +1711,7 @@ function PartialReturnModal({
       }}
     >
       <div
-        className="bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/30">

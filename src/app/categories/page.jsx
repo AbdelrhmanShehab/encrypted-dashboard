@@ -154,7 +154,7 @@ function CategoriesContent() {
   };
 
   return (
-    <main className="p-4 md:p-8 bg-gray-50/50 min-h-screen dark:bg-[#1a1b23] dark:text-white transition-colors duration-300">
+    <main className="p-4 md:p-8 bg-gray-50/50 min-h-screen dark:bg-[#0a0a0a] dark:text-white transition-colors duration-300">
       <div className="max-w-7xl mx-auto">
         <header className="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>

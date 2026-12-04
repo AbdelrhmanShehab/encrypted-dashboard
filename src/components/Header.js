@@ -177,7 +177,7 @@ const Header = memo(function Header({ toggleSidebar }) {
   };
 
   return (
-    <header className="bg-white border-b dark:bg-[#1a1b23] relative z-50">
+    <header className="bg-white border-b dark:bg-[#0a0a0a] relative z-50">
       <div className="w-[95%] m-auto flex justify-between items-center h-[64px]">
 
         {user && (
@@ -212,7 +212,7 @@ const Header = memo(function Header({ toggleSidebar }) {
                     className="fixed inset-0 z-0"
                     onClick={() => setShowNotifications(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#1a1b23] rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 py-2 z-10 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 py-2 z-10 animate-in fade-in slide-in-from-top-2 duration-200">
                     <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
                       <h3 className="font-bold text-gray-900 dark:text-white">Recent Orders<InfoTip label="Recent Orders" /></h3>
                       {pendingCount > 0 && <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">{pendingCount} New</span>}
@@ -299,7 +299,7 @@ const Header = memo(function Header({ toggleSidebar }) {
             router.push("/orders");
             setToast(null);
           }}
-          className="fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-white dark:bg-[#1a1b23] border border-indigo-100 dark:border-indigo-900/50 shadow-2xl rounded-2xl p-4 z-[9999] flex items-center gap-4 animate-in slide-in-from-top-4 duration-300 cursor-pointer hover:scale-[1.02] transition-transform"
+          className="fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-white dark:bg-[#0a0a0a] border border-indigo-100 dark:border-indigo-900/50 shadow-2xl rounded-2xl p-4 z-[9999] flex items-center gap-4 animate-in slide-in-from-top-4 duration-300 cursor-pointer hover:scale-[1.02] transition-transform"
         >
           <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl flex items-center justify-center flex-shrink-0">
             <svg className="w-6 h-6 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -290,7 +290,7 @@ function OffersContent() {
 
 
     return (
-        <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
+        <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#0a0a0a] dark:text-white">
             {/* HEADER */}
             <div className="flex justify-between items-center mb-8">
                 <h1 className="text-2xl font-semibold">Offers & Discounts<InfoTip label="Offers & Discounts" /></h1>
@@ -303,7 +303,7 @@ function OffersContent() {
             </div>
 
             {/* TABLE */}
-            <div className="bg-white rounded-xl shadow-sm overflow-x-auto dark:bg-[#1a1b23] dark:border dark:border-gray-800">
+            <div className="bg-white rounded-xl shadow-sm overflow-x-auto dark:bg-[#0a0a0a] dark:border dark:border-gray-800">
                 <table className="w-full min-w-[800px] text-sm text-left">
                     <thead className="bg-gray-100 text-gray-600 uppercase text-xs dark:bg-gray-800 dark:text-gray-400">
                         <tr>
@@ -343,7 +343,7 @@ function OffersContent() {
             {/* CREATE OFFER MODAL */}
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-white dark:bg-[#1a1b23] p-6 rounded-xl w-full max-w-md shadow-lg border dark:border-gray-700">
+                    <div className="bg-white dark:bg-[#0a0a0a] p-6 rounded-xl w-full max-w-md shadow-lg border dark:border-gray-700">
                         <h2 className="text-xl font-semibold mb-4">Create New Offer<InfoTip label="Create New Offer" /></h2>
 
                         <form onSubmit={handleCreateOffer} className="space-y-4">

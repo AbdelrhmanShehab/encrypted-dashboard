@@ -88,14 +88,14 @@ function LeadsContent() {
 
     if (leadsLoading) {
         return (
-            <div className="min-h-screen flex items-center justify-center dark:bg-[#1a1b23]">
+            <div className="min-h-screen flex items-center justify-center dark:bg-[#0a0a0a]">
                 <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600"></div>
             </div>
         );
     }
 
     return (
-        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#1a1b23] dark:text-white">
+        <main className="p-4 md:p-8 bg-[#f9fafb] min-h-screen dark:bg-[#0a0a0a] dark:text-white">
             <div className="max-w-7xl mx-auto">
                 <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>

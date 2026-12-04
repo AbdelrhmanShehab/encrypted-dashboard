@@ -130,7 +130,7 @@ export function exportProductStatsToExcel({
     <Cell ss:StyleID="Title"><Data ss:Type="String">PRODUCT STATS &amp; ANALYTICS OVERVIEW</Data></Cell>
    </Row>
    <Row ss:Height="18">
-    <Cell ss:StyleID="Subtitle"><Data ss:Type="String">Generated on: ${dateStr} | Hedoomyy E-Commerce Store</Data></Cell>
+    <Cell ss:StyleID="Subtitle"><Data ss:Type="String">Generated on: ${dateStr} | Encrypted Store</Data></Cell>
    </Row>
    <Row ss:Height="12"/>
 
@@ -377,7 +377,7 @@ export function exportProductStatsToExcel({
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `Hedoomyy_Product_Stats_Analytics_${dateStr}.xls`;
+        a.download = `Encrypted_Product_Stats_Analytics_${dateStr}.xls`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

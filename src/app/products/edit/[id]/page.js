@@ -215,7 +215,7 @@ function EditProductContent() {
   );
 
   return (
-    <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#1a1b23] dark:text-white">
+    <main className="p-6 bg-gray-50 min-h-screen dark:bg-[#0a0a0a] dark:text-white">
       <div className="max-w-4xl mx-auto bg-white dark:bg-gray-900 rounded-3xl p-8 shadow-sm border border-gray-100 dark:border-gray-800">
         <header className="flex justify-between items-center mb-8">
           <h1 className="text-2xl font-bold">Edit Product<InfoTip label="Edit Product" /></h1>

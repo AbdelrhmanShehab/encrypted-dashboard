@@ -77,7 +77,7 @@ function EditUserContent() {
     if (!selectedUser) return null;
 
     return (
-        <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#0d1321] rounded-lg shadow mt-10">
+        <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#000000] rounded-lg shadow mt-10">
             <h1 className="text-2xl font-bold mb-6">Edit User<InfoTip label="Edit User" /></h1>
 
             {error && <p className="text-red-500 mb-3">{error}</p>}
@@ -98,7 +98,7 @@ function EditUserContent() {
                     <input
                         name="name"
                         placeholder="Full Name"
-                        className="w-full px-4 py-2 rounded-md border dark:bg-[#1a1b23] dark:border-gray-600"
+                        className="w-full px-4 py-2 rounded-md border dark:bg-[#0a0a0a] dark:border-gray-600"
                         value={form.name}
                         onChange={handleChange}
                     />
@@ -108,7 +108,7 @@ function EditUserContent() {
                     <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Role</label><InfoTip label="Role" /></div>
                     <select
                         name="role"
-                        className="w-full px-4 py-2 rounded-md border dark:bg-[#1a1b23] dark:border-gray-600"
+                        className="w-full px-4 py-2 rounded-md border dark:bg-[#0a0a0a] dark:border-gray-600"
                         value={form.role}
                         onChange={handleChange}
                     >
@@ -122,7 +122,7 @@ function EditUserContent() {
                     <div className="flex items-center gap-1"><label className="block text-sm font-medium mb-1">Status</label><InfoTip label="Status" /></div>
                     <select
                         name="status"
-                        className="w-full px-4 py-2 rounded-md border dark:bg-[#1a1b23] dark:border-gray-600"
+                        className="w-full px-4 py-2 rounded-md border dark:bg-[#0a0a0a] dark:border-gray-600"
                         value={form.status}
                         onChange={handleChange}
                     >
