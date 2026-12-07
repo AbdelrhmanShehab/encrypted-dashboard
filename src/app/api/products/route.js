@@ -9,6 +9,11 @@ export async function POST(request) {
   try {
     const productData = await request.json();
     const { title, category, price, cost, variants } = productData;
+    const customizable = productData.customizable === true;
+    if (customizable && (!Array.isArray(variants) || !variants.length ||
+        variants.some(variant => !["Neon green", "Neon pink"].includes(variant?.color)))) {
+      return NextResponse.json({ error: 'Use Neon green or Neon pink variants for the encrypted hoodie.' }, { status: 400 });
+    }
 
     // 1. Validate required fields
     if (!title || !title.trim()) {
@@ -61,6 +66,7 @@ export async function POST(request) {
     const newProduct = {
       ...productData,
       title: title.trim(),
+      customizable,
       price: Number(price),
       cost: Number(cost) || 0,
       totalStock,
@@ -69,7 +75,9 @@ export async function POST(request) {
       isArchived: false,
     };
 
-    const docRef = await db.collection('products').add(newProduct);
+    const products = db.collection('products');
+    const docRef = customizable ? products.doc('encrypted-hoodie') : await products.add(newProduct);
+    if (customizable) await docRef.create(newProduct);
 
     // Logging
     if (authUser) {
@@ -91,6 +99,9 @@ export async function POST(request) {
 
     return NextResponse.json({ id: docRef.id, message: 'Product created successfully' }, { status: 201 });
   } catch (error) {
+    if (error.code === 6 || error.code === 'already-exists') {
+      return NextResponse.json({ error: 'The custom encrypted hoodie already exists. Edit it from Products.' }, { status: 409 });
+    }
     console.error('❌ [API/Products] POST Error:', error);
     return NextResponse.json({ error: 'Failed to create product' }, { status: 500 });
   }

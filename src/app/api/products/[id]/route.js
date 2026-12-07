@@ -15,6 +15,11 @@ export async function PATCH(request, { params }) {
 
     const updates = await request.json();
     const { title, category, price, cost, variants } = updates;
+    delete updates.customizable;
+    if (productId === 'encrypted-hoodie' && Array.isArray(variants) &&
+        variants.some(variant => !["Neon green", "Neon pink"].includes(variant?.color))) {
+      return NextResponse.json({ error: 'Use Neon green or Neon pink variants for the encrypted hoodie.' }, { status: 400 });
+    }
 
     // 1. Validate required fields (if provided)
     if (title !== undefined) {

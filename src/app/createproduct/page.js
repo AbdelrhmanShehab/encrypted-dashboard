@@ -41,6 +41,7 @@ function CreateProductContent() {
     cost: "",
     status: "active",
     isBestSeller: false,
+    customizable: false,
   });
 
   const [colors, setColors] = useState([]);
@@ -146,6 +147,7 @@ function CreateProductContent() {
     if (!form.price || Number(form.price) <= 0) return "Valid price required";
     if (form.cost && Number(form.cost) < 0) return "Cost cannot be negative";
     if (!colors.length) return "Add at least one color";
+    if (form.customizable && colors.some(color => !["Neon green", "Neon pink"].includes(color))) return "Use Neon green or Neon pink for the encrypted hoodie.";
     if (!sizes.length) return "Add at least one size";
     if (!variants.length) return "Variants not generated";
     if (variants.some(v => v.stock < 0)) return "Invalid stock value";
@@ -178,6 +180,7 @@ function CreateProductContent() {
         cost: form.cost ? Number(form.cost) : 0,
         status: form.status,
         isBestSeller: form.isBestSeller,
+        customizable: form.customizable,
         images: uploadedImages,
         stylingSlot,
         colorMockups: uploadedMockups,
@@ -317,6 +320,23 @@ function CreateProductContent() {
         {form.isBestSeller ? "Best Seller ✓" : "Mark as Best Seller"}
       </button>
 
+
+      <label className="mb-4 flex items-start gap-3 rounded-lg border p-3">
+        <input
+          type="checkbox"
+          checked={form.customizable}
+          onChange={event => {
+            const checked = event.target.checked;
+            setForm(previous => ({ ...previous, customizable: checked }));
+            if (checked) setColors(["Neon green", "Neon pink"]);
+          }}
+          className="mt-1"
+        />
+        <span>
+          <span className="block text-sm font-semibold">Custom encrypted hoodie</span>
+          <span className="text-xs text-gray-500">Enable sleeve messages and list this product on the storefront customization page.</span>
+        </span>
+      </label>
 
       {/* COLORS */}
       <VariantInput
