@@ -89,3 +89,8 @@ button {
   border-radius: 6px;
   border: 1px solid #ccc;
 }
+
+:root {
+  --font-plex-sans: "IBM Plex Sans";
+  --font-plex-mono: "IBM Plex Mono";
+}
