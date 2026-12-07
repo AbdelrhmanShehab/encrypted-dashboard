@@ -1,32 +1,9 @@
 import { updateOrder } from '../../../utils/orderUpdates.js';
-import { createCheckout } from '../../../utils/checkoutService.js';
 import { CheckoutError } from '../../../utils/checkoutValidation.js';
 import { NextResponse } from 'next/server';
-import { getAdminDb, getAdminAuth } from '../../../firebaseAdmin';
-import { sendOrderConfirmationEmail, sendOrderStatusUpdateEmail, sendPaymentConfirmationEmail } from '../../../utils/emailService';
+import { getAdminDb } from '../../../firebaseAdmin';
+import { sendOrderStatusUpdateEmail, sendPaymentConfirmationEmail } from '../../../utils/emailService';
 import { verifyAuth } from '../../../utils/authMiddleware';
-
-export async function POST(request) {
-  let body;
-  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid checkout details.' }, { status: 400 }); }
-  try {
-    let identity = null;
-    const header = request.headers.get('Authorization');
-    if (header) {
-      try { identity = await getAdminAuth().verifyIdToken(header.replace(/^Bearer /, ''), true); }
-      catch { return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 }); }
-    }
-    const result = await createCheckout(getAdminDb(), body, request.headers.get('Idempotency-Key'), identity);
-    if (!result.duplicate) {
-      try { await sendOrderConfirmationEmail(result.order); } catch (error) { console.error('Order email failed:', error.code || 'send-error'); }
-    }
-    return NextResponse.json({ orderId: result.orderId, duplicate: result.duplicate }, { status: result.duplicate ? 200 : 201 });
-  } catch (error) {
-    if (error instanceof CheckoutError) return NextResponse.json({ error: error.message, fields: error.fields }, { status: error.status });
-    console.error('Checkout creation failed:', error.code || 'server-error');
-    return NextResponse.json({ error: 'Could not place your order. Please try again using the same checkout reference.' }, { status: 500 });
-  }
-}
 
 export async function PATCH(request) {
   const actor = await verifyAuth(request, ['admin', 'worker']);

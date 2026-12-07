@@ -1383,6 +1383,15 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                           </span>
                         )}
                       </div>
+                      {item.customization?.code && (
+                        <dl className="mt-3 space-y-1 rounded-lg border border-gray-200 p-2 text-xs dark:border-gray-700">
+                          <dt className="font-bold">Sleeve embroidery</dt>
+                          <dd dir="auto" className="break-words">{item.customization.message}</dd>
+                          <dd dir="ltr" className="font-mono">Code sleeve: {(item.customization.bits || []).join(" ") || item.customization.code}</dd>
+                          <dd dir="ltr" className="font-mono">Key sleeve: {item.customization.key}</dd>
+                          <dd>Thread: {item.customization.thread || item.color}</dd>
+                        </dl>
+                      )}
                     </div>
                     <div className="text-right">
                       <p className="text-xs font-bold text-gray-900 dark:text-white">

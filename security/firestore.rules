@@ -27,6 +27,13 @@ service cloud.firestore {
       allow update: if staff() && (!('kind' in resource.data) || resource.data.kind != 'promo') && (!('kind' in request.resource.data) || request.resource.data.kind != 'promo');
       allow delete: if staff() && (!('kind' in resource.data) || resource.data.kind != 'promo');
     }
+    match /products/{id} { allow read: if staff(); allow write: if false; }
+    match /categories/{id} { allow read: if staff(); allow write: if false; }
+    match /cities/{id} { allow read, write: if staff(); }
+    match /productStats/{id} { allow read: if staff(); allow write: if false; }
+    match /leads/{id} { allow read: if staff(); allow write: if false; }
+    match /activePresence/{id} { allow read: if staff(); allow write: if false; }
+    match /sleeveCodes/{id} { allow read, write: if false; }
     match /orders/{id} { allow read: if staff(); allow write: if false; }
     match /activity_logs/{id} {
       allow read: if admin();

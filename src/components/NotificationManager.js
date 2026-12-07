@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
-import { messaging } from "../firebaseConfig";
+import { firebaseConfig, messaging } from "../firebaseConfig";
 import { getToken, onMessage } from "firebase/messaging";
 
 export default function NotificationManager() {
   useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+    if (messaging && typeof window !== "undefined" && "serviceWorker" in navigator) {
       const registerServiceWorker = async () => {
         try {
-          const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+          const config = Object.entries(firebaseConfig).filter(([, value]) => Boolean(value));
+          const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js?" + new URLSearchParams(config));
           console.log("Service Worker registered with scope:", registration.scope);
 
           if (messaging && Notification.permission === "granted") {
@@ -19,7 +20,7 @@ export default function NotificationManager() {
                 serviceWorkerRegistration: registration,
               });
               if (token) {
-                console.log("FCM Token:", token);
+                console.log("FCM registration ready.");
               } else {
                 console.log("No registration token available.");
               }
