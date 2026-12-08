@@ -121,10 +121,6 @@ body {
   border-color: #29332c !important;
 }
 
-.dark :is(.hover\\:bg-gray-50, .hover\\:bg-gray-100, .hover\\:bg-slate-50):hover {
-  background-color: #171d19 !important;
-}
-
 .dark ::-webkit-calendar-picker-indicator {
   filter: invert(0.85);
 }
