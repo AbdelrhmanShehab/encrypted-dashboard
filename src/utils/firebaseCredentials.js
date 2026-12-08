@@ -34,11 +34,13 @@ export function normalizePrivateKey(value) {
   return key;
 }
 
-export function firebaseCredentialOptions(env) {
-  const projectId = env.FIREBASE_PROJECT_ID?.trim();
+export function firebaseCredentialOptions(env, publicProjectId) {
+  const clientProjectId = publicProjectId?.trim();
+  const projectId = env.FIREBASE_PROJECT_ID?.trim() || clientProjectId;
   const clientEmail = env.FIREBASE_CLIENT_EMAIL?.trim();
   const privateKey = normalizePrivateKey(env.FIREBASE_PRIVATE_KEY);
   if (!projectId) throw firebaseConfigurationError('missing_project_id');
+  if (projectId !== clientProjectId) throw firebaseConfigurationError('project_mismatch');
   if (!clientEmail) throw firebaseConfigurationError('missing_client_email');
   if (!privateKey) throw firebaseConfigurationError('missing_private_key');
   try {
