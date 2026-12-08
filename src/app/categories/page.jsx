@@ -2,17 +2,11 @@
 import InfoTip from "../../components/InfoTip";
 
 
-import { useEffect, useState, useMemo } from "react";
-import { db, storage } from "../../firebaseConfig";
-import {
-  collection,
-  getDocs,
-  doc,
-} from "firebase/firestore";
+import { useCallback, useEffect, useState } from "react";
+import { storage } from "../../firebaseConfig";
+import { dashboardRequest } from "../../utils/dashboardRequest";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useAuth } from "../../context/AuthContext";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
 
 import RoleGuard from "../../components/RoleGuard";
 
@@ -26,31 +20,32 @@ export default function Categories() {
 
 function CategoriesContent() {
   const { user } = useAuth();
-  const router = useRouter();
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [name, setName] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
   const [editImageFile, setEditImageFile] = useState(null);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = useCallback(async (signal) => {
     try {
-      const catSnap = await getDocs(collection(db, "categories"));
-      setCategories(catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      const categories = await dashboardRequest(user, "/api/categories", { signal });
+      if (signal?.aborted) return;
+      setCategories(categories);
+      setLoadError("");
+    } catch (error) {
+      if (!signal?.aborted) setLoadError(error.message);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
+  }, [fetchData]);
 
   /* ---------------- CATEGORY ACTIONS ---------------- */
 
@@ -65,28 +60,17 @@ function CategoriesContent() {
         imageUrl = await getDownloadURL(imgRef);
       }
       
-      const token = user ? await user.getIdToken() : '';
-      const res = await fetch('/api/categories', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ name, image: imageUrl })
+      await dashboardRequest(user, "/api/categories", {
+        method: "POST",
+        body: JSON.stringify({ name, image: imageUrl }),
       });
-      
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.error || 'Failed to create category');
-        return;
-      }
-      
+
       setName("");
       setImageFile(null);
-      fetchData();
+      await fetchData();
     } catch (error) {
       console.error(error);
-      alert('Error creating category');
+      alert(error.code === "storage/unauthorized" ? "Firebase Storage denied the category image upload." : error.message);
     } finally {
       setLoading(false);
     }
@@ -101,51 +85,28 @@ function CategoriesContent() {
         imageUrl = await getDownloadURL(imgRef);
       }
       
-      const token = user ? await user.getIdToken() : '';
-      const res = await fetch(`/api/categories/${cat.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ name: editName, image: imageUrl })
+      await dashboardRequest(user, "/api/categories/" + encodeURIComponent(cat.id), {
+        method: "PATCH",
+        body: JSON.stringify({ name: editName, image: imageUrl }),
       });
-      
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.error || 'Failed to update category');
-        return;
-      }
-      
+
       setEditingId(null);
-      fetchData();
+      await fetchData();
     } catch (error) {
       console.error(error);
-      alert('Error updating category');
+      alert(error.code === "storage/unauthorized" ? "Firebase Storage denied the category image upload." : error.message);
     }
   };
 
   const deleteCategory = async (id) => {
     if (!confirm("Delete this category?")) return;
     try {
-      const token = user ? await user.getIdToken() : '';
-      const res = await fetch(`/api/categories/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.error || 'Failed to delete category');
-        return;
-      }
-      
-      fetchData();
+      await dashboardRequest(user, "/api/categories/" + encodeURIComponent(id), { method: "DELETE" });
+
+      await fetchData();
     } catch (error) {
       console.error(error);
-      alert('Error deleting category');
+      alert(error.message);
     }
   };
 
@@ -158,6 +119,8 @@ function CategoriesContent() {
             <p className="text-gray-500 mt-1 dark:text-gray-400 font-medium">Manage your product departments and structures.</p>
           </div>
         </header>
+
+        {loadError && <p role="alert" className="mb-4 text-red-600">{loadError}</p>}
 
         {/* ADD CATEGORY FORM */}
         <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-gray-100 mb-12 dark:bg-gray-900/40 dark:border-gray-800 backdrop-blur-sm">

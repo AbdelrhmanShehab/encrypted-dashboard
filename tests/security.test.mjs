@@ -8,11 +8,11 @@ import { createHash } from 'node:crypto';
 class NextResponse extends Response {
   static json(body, options) { return new NextResponse(JSON.stringify(body), options); }
 }
-async function harness({ role = 'admin', status = 'active', missing = false, revoked = false, order = { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }] } } = {}) {
+async function harness({ role = 'admin', status = 'active', missing = false, revoked = false, verificationError, order = { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }] } } = {}) {
   const calls = { writes: 0, emails: 0, pages: [], deleted: [], authCreates: 0 };
   const states = new Map();
   const auth = {
-    async verifyIdToken(token, checkRevoked) { assert.equal(checkRevoked, true); if (revoked) throw { code: 'auth/id-token-revoked' }; return { uid: 'actor', email: 'admin@example.com', role: 'admin' }; },
+    async verifyIdToken(token, checkRevoked) { assert.equal(checkRevoked, true); if (verificationError) throw verificationError; if (revoked) throw { code: 'auth/id-token-revoked' }; return { uid: 'actor', email: 'admin@example.com', role: 'admin' }; },
     async listUsers(size, token) { calls.pages.push(token); return token ? { users: [{ uid: 'valid-second-page' }] } : { users: [{ uid: 'actor' }], pageToken: 'second' }; },
     async getUser(uid) { if (uid === 'orphan') throw { code: 'auth/user-not-found' }; return { uid }; },
     async createUser() { calls.authCreates++; return { uid: 'new-user', email: 'new@example.com' }; },
@@ -83,7 +83,7 @@ const policies = [
   ['finance/balances', 'GET', true], ['finance/balances', 'POST', true],
   ['business-overview/ceo-tracker', 'GET', true], ['business-overview/ceo-tracker', 'PUT', true],
   ['products', 'POST', false], ['products/[id]', 'PATCH', false], ['products/[id]', 'DELETE', false],
-  ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
+  ['categories', 'GET', false], ['categories', 'POST', false], ['categories/[id]', 'PATCH', false], ['categories/[id]', 'DELETE', false],
   ['orders', 'PATCH', false], ['orders', 'DELETE', false], ['orders/manual', 'POST', false], ['leads/send-offer', 'POST', false],
 ];
 test('CEO tracker persists inputs and rejects stale saves and invalid settings', async () => {
@@ -200,4 +200,40 @@ test('dashboard views reject unknown paths and enforce the active staff and admi
     assert.equal(response.status, expected, view);
     assert.equal(h.calls.writes, 0);
   }
+});
+
+test('category creation distinguishes rejected sessions from Firebase service failures', async () => {
+  for (const [code, status, responseCode] of [
+    ['auth/id-token-expired', 401, 'auth/id-token-expired'],
+    ['auth/id-token-revoked', 401, 'auth/id-token-revoked'],
+    ['auth/insufficient-permission', 503, 'auth/service-unavailable'],
+    ['STORE_FIREBASE_CONFIGURATION', 503, 'auth/service-unavailable'],
+  ]) {
+    const h = await harness({ verificationError: { code } });
+    const categories = await h.route('categories');
+    const response = await categories.POST(request('POST', { name: 'Shoes' }));
+    assert.equal(response.status, status);
+    assert.equal((await response.json()).code, responseCode);
+    assert.equal(h.calls.writes, 0);
+  }
+});
+
+test('category requests refresh an expired token once without retrying service failures', async t => {
+  const { dashboardRequest } = await import('../src/utils/dashboardRequest.js');
+  const refreshes = [];
+  const user = { async getIdToken(refresh) { refreshes.push(refresh); return refresh ? 'fresh' : 'old'; } };
+  const options = { method: 'POST', body: JSON.stringify({ name: 'Shoes' }) };
+  const calls = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, request) => {
+    calls.push([request.headers.get('Authorization'), request.body]);
+    return request.headers.get('Authorization') === 'Bearer old'
+      ? Response.json({ code: 'auth/id-token-expired' }, { status: 401 })
+      : Response.json({ id: 'shoes' }, { status: 201 });
+  });
+  assert.deepEqual(await dashboardRequest(user, '/api/categories', options), { id: 'shoes' });
+  assert.deepEqual(refreshes, [false, true]);
+  assert.deepEqual(calls, [['Bearer old', options.body], ['Bearer fresh', options.body]]);
+  fetch.mock.mockImplementation(async () => Response.json({ error: 'Service unavailable' }, { status: 503 }));
+  await assert.rejects(dashboardRequest(user, '/api/categories', options), /Service unavailable/);
+  assert.deepEqual(refreshes, [false, true, false]);
 });

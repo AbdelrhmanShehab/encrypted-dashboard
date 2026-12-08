@@ -6,6 +6,20 @@ function generateSlug(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
 }
 
+export async function GET(request) {
+  const actor = await verifyAuth(request, ['admin', 'worker']);
+  if (actor instanceof NextResponse) return actor;
+  try {
+    const snapshot = await getAdminDb().collection('categories').select('name', 'slug', 'image').get();
+    return NextResponse.json(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  } catch (error) {
+    console.error('Could not list categories:', error.code);
+    return NextResponse.json({ error: 'Could not load categories' }, { status: 500 });
+  }
+}
+
 export async function POST(request) {
   const authUser = await verifyAuth(request, ['admin', 'worker']);
   if (authUser instanceof NextResponse) return authUser;
