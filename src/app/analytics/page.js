@@ -1,10 +1,11 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 import InfoTip from "../../components/InfoTip";
 
 
 import { useState, useEffect, useMemo } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
-import { collection, query, orderBy, where, Timestamp } from "firebase/firestore";
+import { collection, query, orderBy } from "firebase/firestore";
 import { db } from "../../firebaseConfig";
 import {
   Chart as ChartJS,
@@ -39,7 +40,7 @@ ChartJS.register(
 
 export default function AnalyticsPage() {
   return (
-    <RoleGuard allowedRoles={["admin", "editor"]}>
+    <RoleGuard allowedRoles={["admin"]}>
       <AnalyticsContent />
     </RoleGuard>
   );
@@ -54,11 +55,10 @@ function AnalyticsContent() {
 
   const ordersQuery = query(collection(db, "orders"), orderBy("createdAt", "desc"));
   const productsQuery = query(collection(db, "products"));
-  const usersQuery = query(collection(db, "users"));
 
   const [ordersSnap, ordersLoading] = useCollection(ordersQuery);
   const [productsSnap, productsLoading] = useCollection(productsQuery);
-  const [usersSnap, usersLoading] = useCollection(usersQuery);
+  const [usersSnap, usersLoading, usersError] = useDashboardData("/api/dashboard-data/analytics-users");
 
   const loading = authLoading || ordersLoading || productsLoading || usersLoading;
 
@@ -125,7 +125,7 @@ function AnalyticsContent() {
     const orderGrowth = previousOrders.length ? ((currentOrders.length - previousOrders.length) / previousOrders.length) * 100 : 0;
 
     // Customer Metrics
-    const newCustomers = allUsers.filter(u => u.createdAt?.toDate() >= startDate).length;
+    const newCustomers = allUsers.filter(u => new Date(u.createdAt?.toMillis?.() ?? u.createdAt) >= startDate).length;
     const returningCustomers = currentOrders.reduce((acc, o) => {
        const cid = o.customer?.email || o.delivery?.phone;
        if (cid) acc.add(cid);
@@ -202,6 +202,7 @@ function AnalyticsContent() {
     };
   }, [ordersSnap, productsSnap, usersSnap, rangeType]);
 
+  if (usersError) return <p role="alert">Could not load user analytics.</p>;
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#0a0a0a]">
       <div className="space-y-4 text-center">

@@ -1,4 +1,5 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 
 import { useState, useMemo } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
@@ -100,8 +101,8 @@ function FinanceContent() {
   const [revenueMode, setRevenueMode] = useState(REVENUE_MODES.GROSS);
 
   const [revision, setRevision] = useState(0);
-  const [ordersSnap, ordersLoading, ordersError, orderScope] = useCompleteCollection("orders", revision);
-  const [expensesSnap, expensesLoading, expensesError, expenseScope] = useCompleteCollection("expenses", revision);
+  const [ordersSnap, ordersLoading, ordersError, orderScope] = useCompleteCollection(revision);
+  const [expensesSnap, expensesLoading, expensesError, expenseScope] = useDashboardData("/api/dashboard-data/expenses", { revision });
   const [productsSnap, productsLoading, productsError] = useCollection(collection(db, "products"));
   const loading = ordersLoading || expensesLoading || productsLoading;
   const reportError = ordersError || expensesError || productsError;

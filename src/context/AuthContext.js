@@ -14,29 +14,30 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+    let latest = 0;
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
+      const request = ++latest;
+      setLoading(true);
+      let resolvedRole = null;
       if (currentUser) {
-        setUser(currentUser);
-        // Fetch role from Firestore
+        resolvedRole = "inactive";
         try {
-          const userDoc = await getDoc(doc(db, "users", currentUser.uid));
-          if (userDoc.exists()) {
-            setRole(userDoc.data().status === "inactive" ? "inactive" : userDoc.data().role || "editor");
-          } else {
-            setRole("editor"); // Default role
-          }
+          const profile = (await getDoc(doc(db, "users", currentUser.uid))).data();
+          if (profile?.status === "active") resolvedRole = profile.role || "editor";
         } catch (error) {
           console.error("Error fetching user role:", error);
-          setRole("editor");
         }
-      } else {
-        setUser(null);
-        setRole(null);
       }
+      if (request !== latest) return;
+      setUser(currentUser);
+      setRole(resolvedRole);
       setLoading(false);
     });
 
-    return () => unsub();
+    return () => {
+      latest++;
+      unsubscribe();
+    };
   }, []);
 
   const logout = async () => {

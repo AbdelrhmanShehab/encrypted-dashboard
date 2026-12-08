@@ -1,13 +1,3 @@
-import {
-    collection,
-    getDocs,
-    doc,
-    setDoc,
-    addDoc,
-    serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../firebaseConfig.js";
-
 /**
  * Normalizes title for deduplication & category matching.
  */
@@ -55,7 +45,7 @@ export function inferCategory(title, currentCategory) {
 /**
  * Reconstructs complete product catalog and reconciles stats with orders, logs, and leads.
  */
-export async function fetchReconstructedProductCatalog() {
+export async function fetchReconstructedProductCatalog(db) {
     try {
         const [
             productsSnap,
@@ -65,12 +55,12 @@ export async function fetchReconstructedProductCatalog() {
             leadsSnap,
             logsSnap
         ] = await Promise.all([
-            getDocs(collection(db, "products")),
-            getDocs(collection(db, "archived_products")).catch(() => ({ docs: [] })),
-            getDocs(collection(db, "productStats")),
-            getDocs(collection(db, "orders")),
-            getDocs(collection(db, "leads")),
-            getDocs(collection(db, "activity_logs")),
+            db.collection("products").get(),
+            db.collection("archived_products").get().catch(() => ({ docs: [] })),
+            db.collection("productStats").get(),
+            db.collection("orders").get(),
+            db.collection("leads").get(),
+            db.collection("activity_logs").get(),
         ]);
 
         const catalog = new Map();
@@ -329,7 +319,8 @@ export function deduplicateCatalogByName(catalogItems) {
  * Bulk archives recovered products into Firestore (archived_products collection)
  * and logs the action for permanent safe preservation.
  */
-export async function archiveRecoveredProductsBulk(productsToArchive, user = null) {
+export async function archiveRecoveredProductsBulk(db, productsToArchive, user) {
+    if (user?.role !== "admin" || !user.uid) throw new Error("An authenticated administrator is required");
     if (!Array.isArray(productsToArchive) || productsToArchive.length === 0) {
         return { success: false, count: 0, message: "No products to archive" };
     }
@@ -339,8 +330,8 @@ export async function archiveRecoveredProductsBulk(productsToArchive, user = nul
 
     for (const p of productsToArchive) {
         try {
-            const docRef = doc(db, "archived_products", p.id);
-            await setDoc(docRef, {
+            const docRef = db.collection("archived_products").doc(p.id);
+            await docRef.set({
                 id: p.id,
                 title: p.title || "Archived Product",
                 category: p.category || "Uncategorized",
@@ -373,7 +364,7 @@ export async function archiveRecoveredProductsBulk(productsToArchive, user = nul
 
     // Add activity log
     try {
-        await addDoc(collection(db, "activity_logs"), {
+        await db.collection("activity_logs").add({
             action: "Archived Products Bulk",
             details: `Archived ${archivedCount} recovered products for permanent safe storage and future analytics use`,
             user: {
@@ -381,7 +372,7 @@ export async function archiveRecoveredProductsBulk(productsToArchive, user = nul
                 email: user?.email || "admin@store.com",
                 name: user?.displayName || user?.name || "Admin",
             },
-            timestamp: serverTimestamp(),
+            timestamp: new Date(),
             count: archivedCount,
         });
     } catch (logErr) {

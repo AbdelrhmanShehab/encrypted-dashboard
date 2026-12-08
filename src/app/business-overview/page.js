@@ -1,8 +1,9 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 
 import { useState, useMemo, useEffect } from "react";
-import { collection, query, orderBy, doc } from "firebase/firestore";
-import { useCollection, useDocument } from "react-firebase-hooks/firestore";
+import { collection, query, orderBy } from "firebase/firestore";
+import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
@@ -60,12 +61,8 @@ function BusinessOverviewContent() {
     query(collection(db, "orders"), orderBy("createdAt", "desc"))
   );
   const [productsSnap, productsLoading, productsError] = useCollection(collection(db, "products"));
-  const [expensesSnap, expensesLoading, expensesError] = useCollection(
-    query(collection(db, "expenses"), orderBy("date", "desc"))
-  );
-  const [balancesDocSnap, balancesLoading, balancesError] = useDocument(
-    doc(db, "settings", "cashflowBalances")
-  );
+  const [expensesSnap, expensesLoading, expensesError] = useDashboardData("/api/dashboard-data/expenses", { interval: 30000 });
+  const [balancesDocSnap, balancesLoading, balancesError] = useDashboardData("/api/finance/balances", { single: true, interval: 30000 });
 
   const loading = ordersLoading || productsLoading || expensesLoading || balancesLoading;
 
@@ -119,7 +116,7 @@ function BusinessOverviewContent() {
 
   const rawExpenses = useMemo(() => {
     if (!expensesSnap) return [];
-    return expensesSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    return expensesSnap.docs.map((d) => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }, [expensesSnap]);
 
   const rawBalances = useMemo(() => {

@@ -4,7 +4,7 @@ import { collection, documentId, getDocsFromServer, limit, orderBy, query, start
 import { db } from '../firebaseConfig';
 import { readCompletePages } from '../utils/completePagination';
 
-export default function useCompleteCollection(name, revision = 0) {
+export default function useCompleteCollection(revision = 0) {
   const [state, setState] = useState({ snapshot: null, loading: true, error: null, count: 0, loadedAt: null });
   useEffect(() => {
     let cancelled = false;
@@ -14,7 +14,7 @@ export default function useCompleteCollection(name, revision = 0) {
         const result = await readCompletePages(async cursor => {
           const constraints = [orderBy(documentId()), limit(500)];
           if (cursor) constraints.push(startAfter(cursor));
-          const page = await getDocsFromServer(query(collection(db, name), ...constraints));
+          const page = await getDocsFromServer(query(collection(db, "orders"), ...constraints));
           return { docs: page.docs, nextCursor: page.size === 500 ? page.docs.at(-1).id : null };
         }, count => { if (!cancelled) setState(state => ({ ...state, count })); }, () => cancelled);
         if (!cancelled && result) setState({ snapshot: result, loading: false, error: null, count: result.docs.length, loadedAt: new Date() });
@@ -22,6 +22,6 @@ export default function useCompleteCollection(name, revision = 0) {
     };
     run();
     return () => { cancelled = true; };
-  }, [name, revision]);
+  }, [revision]);
   return [state.snapshot, state.loading, state.error, { count: state.count, loadedAt: state.loadedAt }];
 }

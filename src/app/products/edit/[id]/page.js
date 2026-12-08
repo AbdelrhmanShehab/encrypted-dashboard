@@ -5,15 +5,12 @@ import { db, storage } from "../../../../firebaseConfig";
 import {
   doc,
   getDoc,
-  updateDoc,
   collection,
   getDocs,
-  serverTimestamp,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "../../../../context/AuthContext";
-import { logActivity } from "../../../../utils/logger";
 import Image from "next/image";
 import InfoTip from "../../../../components/InfoTip";
 import RoleGuard from "../../../../components/RoleGuard";

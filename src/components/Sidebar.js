@@ -4,10 +4,9 @@ import React, { memo, useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import useDashboardData from "../hooks/useDashboardData";
+import { dashboardRequest } from "../utils/dashboardRequest";
 import { useAuth } from "../context/AuthContext";
-import { doc, updateDoc, setDoc, getDoc } from "firebase/firestore";
-import { useDocument } from "react-firebase-hooks/firestore";
-import { db } from "../firebaseConfig";
 import encryptedLogo from "../../public/images/encrypted-logo.png";
 const menuSections = [
   {
@@ -92,21 +91,26 @@ const Sidebar = memo(function Sidebar({ visible, onClose }) {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const isAdmin = role?.toLowerCase() === "admin";
 
-  // Real-time website status toggle
-  const [websiteDocSnap] = useDocument(doc(db, "settings", "website"));
-  const websiteIsActive = websiteDocSnap?.exists() ? websiteDocSnap.data().isActive : true;
+  const [websiteRevision, setWebsiteRevision] = useState(0);
+  const [websiteStatus, , websiteError] = useDashboardData("/api/website-status", {
+    single: true, enabled: isAdmin, interval: 30000, revision: websiteRevision,
+  });
+  const [savingWebsite, setSavingWebsite] = useState(false);
+  const websiteIsActive = websiteStatus?.data().isActive;
 
   const handleToggleWebsite = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !websiteStatus || savingWebsite) return;
+    setSavingWebsite(true);
     try {
-      const websiteRef = doc(db, "settings", "website");
-      if (!websiteDocSnap?.exists()) {
-        await setDoc(websiteRef, { isActive: !websiteIsActive });
-      } else {
-        await updateDoc(websiteRef, { isActive: !websiteIsActive });
-      }
-    } catch (err) {
-      console.error("Error toggling website status:", err);
+      await dashboardRequest(user, "/api/website-status", {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !websiteIsActive }),
+      });
+      setWebsiteRevision(value => value + 1);
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setSavingWebsite(false);
     }
   };
 
@@ -257,6 +261,7 @@ const Sidebar = memo(function Sidebar({ visible, onClose }) {
                 <button
                   type="button"
                   onClick={handleToggleWebsite}
+                  disabled={!websiteStatus || savingWebsite}
                   className={`
                     w-full group relative flex items-center gap-3 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-200
                     ${websiteIsActive
@@ -269,7 +274,7 @@ const Sidebar = memo(function Sidebar({ visible, onClose }) {
                     name="globe"
                     className={`w-5 h-5 transition-transform duration-200 group-hover:scale-110 ${websiteIsActive ? "text-indigo-600 dark:text-indigo-400" : "text-rose-600 dark:text-rose-400"}`}
                   />
-                  {websiteIsActive ? "Website: ON" : "Website: OFF"}
+                  {websiteError ? "Website status unavailable" : !websiteStatus ? "Loading website status…" : websiteIsActive ? "Website: ON" : "Website: OFF"}
                   <div className={`ml-auto w-8 h-4 rounded-full relative transition-colors duration-200 ${websiteIsActive ? "bg-indigo-600" : "bg-gray-300"}`}>
                     <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full transition-all duration-200 ${websiteIsActive ? "right-0.5" : "left-0.5"}`} />
                   </div>

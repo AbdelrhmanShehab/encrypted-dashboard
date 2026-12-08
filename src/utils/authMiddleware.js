@@ -9,7 +9,7 @@ export async function verifyAuth(request, allowedRoles = ['admin', 'worker']) {
     const decoded = await getAdminAuth().verifyIdToken(header.slice(7).trim(), true);
     const snapshot = await getAdminDb().collection('users').doc(decoded.uid).get();
     const profile = snapshot.exists ? snapshot.data() : null;
-    if (!profile || profile.status === 'inactive' || !allowedRoles.includes(profile.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!profile || profile.status !== 'active' || !allowedRoles.includes(profile.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     return { uid: decoded.uid, email: decoded.email || '', name: profile.name || decoded.name || '', role: profile.role };
   } catch (error) {
     console.error('Authentication failed:', error.code || 'verification-error');

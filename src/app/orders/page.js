@@ -6,7 +6,6 @@ import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import {
   collection,
   doc,
-  updateDoc,
   getDoc,
   query,
   orderBy,
@@ -16,7 +15,6 @@ import { useCollection } from "react-firebase-hooks/firestore";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
 import { customerKeyForOrder } from "../../utils/customerIdentity";
@@ -559,33 +557,12 @@ function OrdersContent() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        // If client is admin and server had auth/connection error, perform client-side deletion
-        if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
-          console.warn("API delete returned error, falling back to direct Firestore delete:", errorData);
-          const { doc, deleteDoc } = await import("firebase/firestore");
-          await deleteDoc(doc(db, "orders", orderId));
-          setSelectedOrder(null);
-          alert("Order deleted successfully.");
-          return;
-        }
         throw new Error(errorData.error || `Server returned ${response.status}`);
       }
 
       setSelectedOrder(null);
       alert("Order deleted successfully.");
     } catch (error) {
-      if (role === 'admin' && selectedOrder && ['cancelled', 'payment_rejected'].includes(selectedOrder.status)) {
-        try {
-          console.warn("Exception in deleteOrder, falling back to direct Firestore delete:", error);
-          const { doc, deleteDoc } = await import("firebase/firestore");
-          await deleteDoc(doc(db, "orders", orderId));
-          setSelectedOrder(null);
-          alert("Order deleted successfully.");
-          return;
-        } catch (clientErr) {
-          console.error("Client fallback delete failed:", clientErr);
-        }
-      }
       console.error("❌ Error deleting order:", error);
       alert(`Error deleting order: ${error.message}`);
     } finally {

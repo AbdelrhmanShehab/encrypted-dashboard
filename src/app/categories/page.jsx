@@ -6,12 +6,8 @@ import { useEffect, useState, useMemo } from "react";
 import { db, storage } from "../../firebaseConfig";
 import {
   collection,
-  addDoc,
   getDocs,
-  serverTimestamp,
-  deleteDoc,
   doc,
-  updateDoc,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useAuth } from "../../context/AuthContext";

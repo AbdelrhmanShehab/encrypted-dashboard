@@ -25,7 +25,7 @@ const RoleGuard = ({ children, allowedRoles }) => {
 
   if (!user) return null;
 
-  if (role && !allowedRoles.includes(role)) {
+  if (!allowedRoles.includes(role)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-[#0a0a0a] p-4 text-center">
         <div className="bg-white dark:bg-[#000000] p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 max-w-md">

@@ -292,17 +292,6 @@ function ProductsContent() {
       }
 
       if (!res.ok) {
-        if (role === 'admin' || user) {
-          try {
-            const { doc, deleteDoc } = await import("firebase/firestore");
-            await deleteDoc(doc(db, "products", productToDelete));
-            setProductToDelete(null);
-            await fetchAllProducts();
-            return;
-          } catch (clientErr) {
-            console.error("Client fallback delete product failed:", clientErr);
-          }
-        }
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Failed to delete product");
       }
@@ -310,17 +299,6 @@ function ProductsContent() {
       setProductToDelete(null);
       await fetchAllProducts();
     } catch (err) {
-      if (role === 'admin' || user) {
-        try {
-          const { doc, deleteDoc } = await import("firebase/firestore");
-          await deleteDoc(doc(db, "products", productToDelete));
-          setProductToDelete(null);
-          await fetchAllProducts();
-          return;
-        } catch (clientErr) {
-          console.error("Client fallback delete product failed:", clientErr);
-        }
-      }
       console.error(err);
       alert(err.message || "Error deleting product");
     } finally {

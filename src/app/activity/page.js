@@ -1,12 +1,8 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 import InfoTip from "../../components/InfoTip";
 
 
-import { useState, useEffect } from "react";
-import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
-import { db } from "../../firebaseConfig";
-import { useAuth } from "../../context/AuthContext";
-import { useRouter } from "next/navigation";
 import format from "date-fns/format";
 
 import RoleGuard from "../../components/RoleGuard";
@@ -20,44 +16,9 @@ export default function ActivityLogsPage() {
 }
 
 function ActivityContent() {
-    const { user, loading } = useAuth();
-    const router = useRouter();
-
-    const [logs, setLogs] = useState([]);
-    const [fetchingLogs, setFetchingLogs] = useState(true);
-
-    useEffect(() => {
-        if (!loading && !user) {
-            router.replace("/login");
-        }
-    }, [user, loading, router]);
-
-    useEffect(() => {
-        // Fetch last 100 activity logs
-        const q = query(
-            collection(db, "activity_logs"),
-            orderBy("timestamp", "desc"),
-            limit(100)
-        );
-
-        const unsubscribe = onSnapshot(
-            q,
-            (snapshot) => {
-                const fetchedLogs = snapshot.docs.map((doc) => ({
-                    id: doc.id,
-                    ...doc.data(),
-                }));
-                setLogs(fetchedLogs);
-                setFetchingLogs(false);
-            },
-            (err) => {
-                console.error("Error fetching logs:", err);
-                setFetchingLogs(false);
-            }
-        );
-
-        return () => unsubscribe();
-    }, []);
+    const [snapshot, fetchingLogs, logsError] = useDashboardData("/api/dashboard-data/activity", { interval: 30000 });
+    const logs = snapshot?.docs.map(doc => ({ ...doc.data(), id: doc.id })) || [];
+    if (logsError) return <p role="alert">Could not load the activity log.</p>;
 
     const getActionColor = (action) => {
         const actionLower = action.toLowerCase();

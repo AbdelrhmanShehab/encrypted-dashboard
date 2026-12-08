@@ -3,15 +3,7 @@ import InfoTip from "../../components/InfoTip";
 
 
 import { useEffect, useState } from "react";
-import { db } from "../../firebaseConfig";
-import {
-    collection,
-    getDocs,
-    doc,
-    setDoc,
-    deleteDoc,
-    serverTimestamp,
-} from "firebase/firestore";
+import { dashboardRequest } from "../../utils/dashboardRequest";
 import { useAuth } from "../../context/AuthContext";
 import RoleGuard from "../../components/RoleGuard";
 
@@ -24,29 +16,24 @@ export default function Shipping() {
 }
 
 function ShippingContent() {
-    const { role } = useAuth();
+    const { role, user } = useAuth();
     const [cityName, setCityName] = useState("");
     const [fee, setFee] = useState("");
     const [cities, setCities] = useState([]);
     const [loading, setLoading] = useState(false);
     const [editingId, setEditingId] = useState(null);
 
-    const citiesRef = collection(db, "cities");
-
+    const [loadError, setLoadError] = useState("");
     const fetchCities = async () => {
-        const snap = await getDocs(citiesRef);
-        const citiesList = snap.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-        }));
-        // Sort cities by name for better UX
-        citiesList.sort((a, b) => a.id.localeCompare(b.id));
-        setCities(citiesList);
+        try {
+            const cities = await dashboardRequest(user, "/api/shipping");
+            setCities(cities.sort((a, b) => a.id.localeCompare(b.id)));
+            setLoadError("");
+        } catch (error) {
+            setLoadError(error.message);
+        }
     };
-
-    useEffect(() => {
-        fetchCities();
-    }, []);
+    useEffect(() => { if (user) fetchCities(); }, [user]);
 
     const handleSave = async () => {
         if (!cityName.trim() || !fee) return;
@@ -54,9 +41,9 @@ function ShippingContent() {
         setLoading(true);
         try {
             const cityId = cityName.trim();
-            await setDoc(doc(db, "cities", cityId), {
-                fee: Number(fee),
-                updatedAt: serverTimestamp(),
+            await dashboardRequest(user, "/api/shipping", {
+                method: "PUT",
+                body: JSON.stringify({ id: cityId, fee: Number(fee) }),
             });
 
             setCityName("");
@@ -86,7 +73,7 @@ function ShippingContent() {
     const handleDelete = async (id) => {
         if (!confirm(`Delete shipping info for ${id}?`)) return;
         try {
-            await deleteDoc(doc(db, "cities", id));
+            await dashboardRequest(user, "/api/shipping", { method: "DELETE", body: JSON.stringify({ id }) });
             await fetchCities();
         } catch (error) {
             console.error("Error deleting city:", error);
@@ -98,6 +85,7 @@ function ShippingContent() {
         <div className="p-8 max-w-5xl mx-auto dark:text-white">
             <h1 className="text-2xl font-bold mb-6">Shipping Fees Management<InfoTip label="Shipping Fees Management" /></h1>
 
+            {loadError && <p role="alert">{loadError}</p>}
             {/* ADD / EDIT CITY */}
             {role === "admin" && (
                 <div className="bg-white p-6 rounded-xl shadow mb-8 dark:bg-gray-800 dark:border dark:border-gray-700">

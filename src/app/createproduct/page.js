@@ -4,11 +4,10 @@ import InfoTip from "../../components/InfoTip";
 
 import { useEffect, useState, useMemo } from "react";
 import { db, storage } from "../../firebaseConfig";
-import { collection, addDoc, serverTimestamp, getDocs } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
-import { logActivity } from "../../utils/logger";
 import imageCompression from "browser-image-compression";
 import VariantInput from "../../components/VariantInput";
 import VariantTable from "../../components/VariantTable";

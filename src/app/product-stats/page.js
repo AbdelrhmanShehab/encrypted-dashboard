@@ -1,7 +1,8 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 import { useMemo, useState } from 'react';
-import { collection, doc } from 'firebase/firestore';
-import { useCollection, useDocument } from 'react-firebase-hooks/firestore';
+import { collection } from 'firebase/firestore';
+import { useCollection } from 'react-firebase-hooks/firestore';
 import { db } from '../../firebaseConfig';
 import RoleGuard from '../../components/RoleGuard';
 import InfoTip from '../../components/InfoTip';
@@ -15,8 +16,9 @@ export default function ProductStatsPage() {
 function Statistics() {
   const [products, productsLoading, productsError] = useCollection(collection(db, 'products'));
   const [orders, ordersLoading, ordersError] = useCollection(collection(db, 'orders'));
-  const [events, eventsLoading, eventsError] = useCollection(collection(db, 'productStats'));
-  const [tracking, trackingLoading, trackingError] = useDocument(doc(db, 'settings', 'tracking'));
+  const [events, eventsLoading, eventsError] = useDashboardData("/api/dashboard-data/product-stats", { interval: 60000 });
+  const [trackingData, trackingLoading, trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 30000 });
+  const tracking = trackingData?.docs[0];
   const [search, setSearch] = useState('');
   const [salesMode, setSalesMode] = useState('delivered');
   const [category, setCategory] = useState('all');

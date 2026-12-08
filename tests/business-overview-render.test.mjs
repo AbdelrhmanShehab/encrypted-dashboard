@@ -27,7 +27,12 @@ async function renderOverview({ failed = false, loading = false, page = 'busines
       if (specifier.endsWith('.css')) return stub('css', {});
       if (specifier === 'next/navigation') return stub('navigation', { usePathname: () => '/' + page });
       if (specifier === 'next/link') return stub('link', { default: ({ children, ...props }) => React.createElement('a', props, children) });
-      if (specifier.endsWith('useCompleteCollection')) return stub('complete', { default: name => [{ docs: fixtures[name].map(row => ({ id: row.id, data: () => row })) }, loading, failed ? new Error('page failed') : null, { count: fixtures[name].length, loadedAt: new Date('2026-10-18T10:00:00Z') }] });
+      if (specifier.endsWith('useCompleteCollection')) return stub('complete', { default: () => [{ docs: fixtures.orders.map(row => ({ id: row.id, data: () => row })) }, loading, failed ? new Error('page failed') : null, { count: fixtures.orders.length, loadedAt: new Date('2026-10-18T10:00:00Z') }] });
+      if (specifier.endsWith('useDashboardData')) return stub('dashboard-data', { default: url => {
+        if (url.endsWith('/balances')) return [{ exists: () => true, data: () => ({ cash: 10, vodafoneCash: 20, bankAccount: 30, shippingCompany: 40 }) }, false, null];
+        const expenses = fixtures.expenses;
+        return [{ docs: expenses.map(row => ({ id: row.id, data: () => row })) }, loading, failed ? new Error('page failed') : null, { count: expenses.length, loadedAt: new Date('2026-10-18T10:00:00Z') }];
+      } });
       if (specifier === 'chart.js') return stub('chart', { Chart: { register() {} }, ArcElement: {}, Tooltip: {}, Legend: {}, CategoryScale: {}, LinearScale: {}, BarElement: {}, PointElement: {}, LineElement: {}, Filler: {}, Title: {} });
       if (specifier === 'react-chartjs-2') return stub('charts', { Pie: () => null, Bar: () => null, Line: () => null });
       if (specifier.endsWith('RoleGuard')) return stub('guard', { default: ({ children }) => children });
@@ -36,7 +41,6 @@ async function renderOverview({ failed = false, loading = false, page = 'busines
       if (specifier === 'firebase/firestore') return stub('firestore', { collection: (_, name) => ({ name }), query: ref => ref, orderBy: () => null, doc: () => ({}) });
       if (specifier === 'react-firebase-hooks/firestore') return stub('hooks', {
         useCollection: ref => [{ docs: fixtures[ref.name].map(row => ({ id: row.id, data: () => row })) }, loading, failed ? new Error('blocked') : null],
-        useDocument: () => [{ exists: () => true, data: () => ({ cash: 10, vodafoneCash: 20, bankAccount: 30, shippingCompany: 40 }) }, false, null],
       });
       return load(path.resolve(path.dirname(parent.identifier), specifier + (path.extname(specifier) ? '' : '.js')));
   };

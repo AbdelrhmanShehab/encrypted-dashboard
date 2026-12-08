@@ -4,21 +4,11 @@ import InfoTip from "../../components/InfoTip";
 
 import { useEffect, useState, useMemo, Suspense } from "react";
 import { db } from "../../firebaseConfig";
-import {
-    collection,
-    addDoc,
-    getDocs,
-    serverTimestamp,
-    deleteDoc,
-    doc,
-    query,
-    orderBy,
-    writeBatch,
-} from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
+import { dashboardRequest } from "../../utils/dashboardRequest";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import RoleGuard from "../../components/RoleGuard";
-import { logActivity } from "../../utils/logger";
 import format from "date-fns/format";
 
 
@@ -38,6 +28,7 @@ function OffersContent() {
     const [offers, setOffers] = useState([]);
     const [loading, setLoading] = useState(false);
     const [fetchLoading, setFetchLoading] = useState(true);
+    const [fetchError, setFetchError] = useState("");
 
     // Form State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -66,22 +57,19 @@ function OffersContent() {
 
     // Fetch initial data
     useEffect(() => {
-        fetchOffers();
-        fetchCategoriesAndProducts();
-    }, []);
+        if (user) {
+            fetchOffers();
+            fetchCategoriesAndProducts();
+        }
+    }, [user]);
 
     const fetchOffers = async () => {
         setFetchLoading(true);
         try {
-            const q = query(collection(db, "offers"), orderBy("createdAt", "desc"));
-            const snap = await getDocs(q);
-            const offersData = snap.docs.filter(doc => doc.data().kind !== "promo").map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setOffers(offersData);
-        } catch (err) {
-            console.error("Error fetching offers: ", err);
+            setOffers(await dashboardRequest(user, "/api/catalogue-offers"));
+            setFetchError("");
+        } catch (error) {
+            setFetchError(error.message);
         } finally {
             setFetchLoading(false);
         }
@@ -139,28 +127,6 @@ function OffersContent() {
             
             const isPersonal = personalEmail && type === "product" && targetId === personalPid;
 
-            // 1. Create the Offer Document
-            const offerData = {
-                name,
-                type,
-                targetId: type === "all" ? null : targetId,
-                discountPercentage: Number(discountPercentage),
-                targetName: "", 
-                isActive: true,
-                createdAt: serverTimestamp(),
-                isPersonal: !!isPersonal,
-                personalEmail: isPersonal ? personalEmail : null
-            };
-
-            if (type === "product") {
-                offerData.targetName = products.find(p => p.id === targetId)?.title || "Unknown Product";
-            } else if (type === "category") {
-                offerData.targetName = targetId;
-            }
-
-            const offerDocRef = isPersonal ? null : await addDoc(collection(db, "offers"), offerData);
-            const newOfferId = offerDocRef?.id;
-
             if (isPersonal) {
                 // PERSONALIZED OFFER: Send Email & Update Lead, but DON'T update product globally
                 const targetProduct = products.find(p => p.id === targetId);
@@ -187,48 +153,11 @@ function OffersContent() {
                     throw new Error(failure.error || 'Failed to send offer');
                 }
                 
-                await logActivity("Personal Offer Sent", `Sent ${discountPercentage}% off offer to ${personalEmail} via email.`, user);
-
             } else {
-                // GLOBAL OFFER: Apply to Products using Batch Update
-                let matchingProducts = [];
-                if (type === "all") {
-                    matchingProducts = products;
-                } else if (type === "category") {
-                    matchingProducts = products.filter(p => p.category === targetId);
-                } else if (type === "product") {
-                    matchingProducts = products.filter(p => p.id === targetId);
-                }
-
-                if (matchingProducts.length > 0) {
-                    const batch = writeBatch(db);
-                    let updatedCount = 0;
-
-                    for (const prod of matchingProducts) {
-                        const productRef = doc(db, "products", prod.id);
-
-                        let pOriginalPrice = prod.originalPrice;
-                        let currentPrice = Number(prod.price);
-
-                        if (!pOriginalPrice) {
-                            pOriginalPrice = currentPrice;
-                        }
-
-                        const newPrice = Math.round(pOriginalPrice * (1 - (Number(discountPercentage) / 100)));
-
-                        batch.update(productRef, {
-                            originalPrice: pOriginalPrice,
-                            price: newPrice,
-                            offerId: newOfferId
-                        });
-                        updatedCount++;
-                    }
-
-                    await batch.commit();
-                    await logActivity("Offer Applied", `Applied ${discountPercentage}% off to ${updatedCount} products via offer: ${name}`, user);
-                } else {
-                    await logActivity("Offer Created", `Created offer: ${name} (No products matched)`, user);
-                }
+                await dashboardRequest(user, "/api/catalogue-offers", {
+                    method: "POST",
+                    body: JSON.stringify({ name, type, targetId, discountPercentage: Number(discountPercentage) }),
+                });
             }
 
             closeModal();
@@ -250,31 +179,10 @@ function OffersContent() {
 
         setLoading(true);
         try {
-            // Find products that have this offerId
-            const productsToRevert = products.filter(p => p.offerId === offerId);
-
-            if (productsToRevert.length > 0) {
-                const batch = writeBatch(db);
-
-                for (const prod of productsToRevert) {
-                    const productRef = doc(db, "products", prod.id);
-
-                    let revertedPrice = prod.originalPrice || prod.price; // Fallback to current if something went wrong
-
-                    // Revert price and remove offer fields USING deleteField() if possible, but resetting is safer
-                    batch.update(productRef, {
-                        price: revertedPrice,
-                        originalPrice: null, // Clear it
-                        offerId: null // Clear it
-                    });
-                }
-                await batch.commit();
-            }
-
-            // Delete the offer doc
-            await deleteDoc(doc(db, "offers", offerId));
-
-            await logActivity("Offer Removed", `Removed offer: ${offerName} and reverted ${productsToRevert.length} products`, user);
+            await dashboardRequest(user, "/api/catalogue-offers", {
+                method: "DELETE",
+                body: JSON.stringify({ id: offerId }),
+            });
 
             fetchOffers();
             fetchCategoriesAndProducts(); // Refresh
@@ -317,7 +225,8 @@ function OffersContent() {
                     </thead>
                     <tbody>
                         {fetchLoading && <tr><td colSpan={role === "admin" ? 6 : 5} className="p-10 text-center">Loading...</td></tr>}
-                        {!fetchLoading && offers.length === 0 && <tr><td colSpan={role === "admin" ? 6 : 5} className="p-10 text-center">No active offers.</td></tr>}
+                        {fetchError && <tr><td colSpan={role === "admin" ? 6 : 5} role="alert">{fetchError}</td></tr>}
+                        {!fetchError && !fetchLoading && offers.length === 0 && <tr><td colSpan={role === "admin" ? 6 : 5} className="p-10 text-center">No active offers.</td></tr>}
                         {!fetchLoading && offers.map((offer) => (
                             <tr key={offer.id} className="border-t dark:border-gray-700">
                                 <td className="p-4 font-medium">{offer.name}</td>
@@ -325,7 +234,7 @@ function OffersContent() {
                                 <td className="p-4">{offer.targetName || "All Products"}</td>
                                 <td className="p-4 text-green-600 font-semibold">{offer.discountPercentage}%</td>
                                 <td className="p-4">
-                                    {offer.createdAt ? format(offer.createdAt.toDate(), "dd MMM yyyy, HH:mm") : "-"}
+                                    {offer.createdAt ? format(new Date(offer.createdAt), "dd MMM yyyy, HH:mm") : "-"}
                                 </td>
                                 {role === "admin" && (
                                     <td className="p-4">

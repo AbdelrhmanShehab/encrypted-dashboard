@@ -53,6 +53,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
   }
   const linker = async (specifier, parent) => {
       if (specifier === 'next/server') return synthetic('next', { NextResponse });
+      if (specifier === 'firebase-admin/firestore') return synthetic('admin-firestore', { FieldPath: { documentId: () => '__name__' } });
       if (specifier === 'node:crypto') return synthetic('crypto', { createHash });
       if (specifier.endsWith('ceoTrackerExport')) return synthetic('tracker-export', { buildCeoTrackerWorkbook: async () => { throw new Error('Unauthorized export reached workbook generation'); } });
       if (specifier.endsWith('firebaseAdmin')) return synthetic('admin', { getAdminAuth: () => auth, getAdminDb: () => db });
@@ -61,10 +62,9 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
   };
   async function load(file) {
     if (modules.has(file)) return modules.get(file);
-    const module = new SourceTextModule(await readFile(file, 'utf8'), { identifier: file });
-    modules.set(file, module);
-
-    return module;
+    const pending = readFile(file, 'utf8').then(source => new SourceTextModule(source, { identifier: file }));
+    modules.set(file, pending);
+    return pending;
   }
   return {
     calls,
@@ -74,6 +74,9 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 }
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
+  ['shipping', 'GET', false], ['shipping', 'PUT', true], ['shipping', 'DELETE', true],
+  ['website-status', 'GET', true], ['website-status', 'PATCH', true],
+  ['catalogue-offers', 'GET', false], ['catalogue-offers', 'POST', true], ['catalogue-offers', 'DELETE', true],
   ['users', 'GET', true], ['users', 'POST', true], ['users', 'PATCH', true], ['users', 'DELETE', true],
   ['users/cleanup', 'POST', true], ['refunds', 'PATCH', true], ['maintenance/archives', 'GET', true], ['maintenance/archive', 'POST', true], ['finance/expenses', 'POST', true], ['finance/expenses', 'DELETE', true],
   ['finance/cash-entries', 'GET', true], ['finance/cash-entries', 'POST', true], ['finance/cash-entries', 'DELETE', true],
@@ -180,5 +183,21 @@ test('recording a lower refund total requires an explanation', async () => {
     const h = await harness();
     const response = await (await h.route(route)).POST(request('POST', body));
     assert.equal(response.status, 400); assert.equal(h.calls.writes, 0);
+  }
+});
+
+test('dashboard views reject unknown paths and enforce the active staff and admin roles', async () => {
+  for (const [options, view, authenticated, expected] of [
+    [{}, 'users', true, 404], [{}, 'constructor', true, 404],
+    [{}, 'activity', false, 401], [{ role: 'worker' }, 'activity', true, 403],
+    [{ role: 'worker' }, 'analytics-users', true, 403], [{ role: 'worker' }, 'leads', true, 403],
+    [{ role: 'worker' }, 'product-stats', true, 403], [{ role: 'worker' }, 'expenses', true, 403],
+    [{ role: 'editor' }, 'recent-carts', true, 403], [{ status: 'pending' }, 'tracking', true, 403],
+  ]) {
+    const h = await harness(options);
+    const route = await h.route('dashboard-data/[view]');
+    const response = await route.GET(request('GET', {}, authenticated), { params: Promise.resolve({ view }) });
+    assert.equal(response.status, expected, view);
+    assert.equal(h.calls.writes, 0);
   }
 });

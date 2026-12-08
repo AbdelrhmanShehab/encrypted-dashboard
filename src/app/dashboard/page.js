@@ -1,9 +1,10 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 
 import { useEffect, useMemo, memo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, doc, query, where, orderBy, limit, getCountFromServer } from "firebase/firestore";
-import { useCollection, useDocument } from "react-firebase-hooks/firestore";
+import { collection, query, where, orderBy, limit, getCountFromServer } from "firebase/firestore";
+import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../../firebaseConfig";
 import { useAuth } from "../../context/AuthContext";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { calculateRevenue, REVENUE_MODES } from "../../utils/revenueUtils";
 import RoleGuard from "../../components/RoleGuard";
 import InfoTip from "../../components/InfoTip";
 import { useClock } from "../../hooks/useClock";
-import { isActiveCart, timestampMs, DAY_MS, buildPurchaseIndex } from "../../utils/storeOperations";
+import { isActiveCart, timestampMs, buildPurchaseIndex } from "../../utils/storeOperations";
 import ArchiveTrackingButton from "../../components/ArchiveTrackingButton";
 
 export default function DashboardPage() {
@@ -29,7 +30,8 @@ function DashboardContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const now = useClock();
-  const [tracking] = useDocument(doc(db, "settings", "tracking"));
+  const [trackingData, , trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 30000 });
+  const tracking = trackingData?.docs[0];
   const cartsResetAt = timestampMs(tracking?.data()?.cartsResetAt);
   const [showLowStockModal, setShowLowStockModal] = useState(false);
 
@@ -87,16 +89,12 @@ function DashboardContent() {
     orderBy("createdAt", "desc")
   );
 
-  // LIVE STATS QUERIES
-  const livePresenceQuery = query(collection(db, "activePresence"), limit(500));
-  const activeCartsQuery = useMemo(() => query(collection(db, "leads"), where("updatedAt", ">=", new Date(Math.max(now - DAY_MS, cartsResetAt))), orderBy("updatedAt", "desc")), [now, cartsResetAt]);
-
   const [recentProductsSnap] = useCollection(recentProductsQuery);
   const [recentOrdersSnap] = useCollection(recentOrdersQuery);
   const [ordersSnap] = useCollection(ordersForMetricsQuery);
   const [productsSnap] = useCollection(productsForMetricsQuery);
-  const [liveSnap] = useCollection(livePresenceQuery);
-  const [leadsSnap] = useCollection(activeCartsQuery);
+  const [liveSnap, , liveError] = useDashboardData("/api/dashboard-data/presence", { interval: 30000 });
+  const [leadsSnap, , cartsError] = useDashboardData("/api/dashboard-data/recent-carts", { interval: 30000 });
 
   const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);
 
@@ -306,7 +304,7 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
               </span>
             </div>
             <div className="space-y-3 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
-              {liveDocs.length === 0 ? (
+              {liveError ? <p role="alert">Could not load active visitors.</p> : liveDocs.length === 0 ? (
                 <p className="text-gray-400 text-sm text-center py-10">No users online.</p>
               ) : (
                 liveDocs.map(doc => (
@@ -340,7 +338,8 @@ return new Set(pendingCartLeads.map(item => item.data().email?.trim().toLowerCas
             <div className="mb-4"><ArchiveTrackingButton scope="carts" /><p className="mt-2 text-xs text-gray-500">Only the last 24 hours are shown. This list updates every minute.</p></div>
             <div className="space-y-3 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
               {(() => {
-                if (!leadsSnap) return null;
+                if (cartsError || trackingError) return <p role="alert">Could not load recent carts.</p>;
+                if (!leadsSnap || !trackingData) return null;
                 const filtered = leadsSnap.docs.filter(d => isActiveCart(d.data(), now, cartsResetAt, purchaseIndex));
                 if (filtered.length === 0) return <p className="text-gray-400 text-sm text-center py-10">No carts recorded in the last 24 hours.</p>;
 

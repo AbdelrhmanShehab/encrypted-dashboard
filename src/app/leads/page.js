@@ -1,7 +1,8 @@
 "use client";
+import useDashboardData from "../../hooks/useDashboardData";
 
 import { useState, useMemo } from "react";
-import { collection, query, orderBy, limit } from "firebase/firestore";
+import { collection, query } from "firebase/firestore";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../../firebaseConfig";
 import RoleGuard from "../../components/RoleGuard";
@@ -24,8 +25,7 @@ function LeadsContent() {
     const [sort, setSort] = useState("newest");
 
     // 1. Fetch leads
-    const leadsQuery = query(collection(db, "leads"), orderBy("updatedAt", "desc"));
-    const [leadsSnap, leadsLoading, leadsError] = useCollection(leadsQuery);
+    const [leadsSnap, leadsLoading, leadsError] = useDashboardData("/api/dashboard-data/leads", { interval: 30000 });
 
     const [ordersSnap, , ordersError] = useCollection(collection(db, "orders"));
     const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);

@@ -12,7 +12,6 @@ import { useUser } from "../../context/UserContext";
 import sortIcon from "../../../public/icons/sort-icon.svg";
 import { useAuth } from "../../context/AuthContext";
 import { useRouter } from "next/navigation";
-import { logActivity } from "../../utils/logger";
 
 import RoleGuard from "../../components/RoleGuard";
 
@@ -107,7 +106,6 @@ function UserContent() {
 
       if (data.error) throw new Error(data.error);
 
-      await logActivity("Deleted User", `Removed user: ${userToDeleteEmail}`, user);
       fetchUsers(); // Refresh list
     } catch (err) {
       console.error("Failed to delete user:", err);
