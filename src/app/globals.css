@@ -36,9 +36,13 @@
 
 .dark:root,
 .dark {
-  --background: #0a0a0a;
+  --background: #080a09;
+  --surface: #101411;
+  --surface-raised: #171d19;
+  --control: #111713;
+  --line: #29332c;
   --primary-text: #f1f5f1;
-  --secondry-text: #9aa39a;
+  --secondry-text: #a4afa6;
   --foreground: #f1f5f1;
 }
 
@@ -53,6 +57,76 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Shared dark controls: keep native form elements readable on every page. */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.dark textarea,
+.dark select,
+.dark .input {
+  color-scheme: dark;
+  color: #f1f5f1;
+  background-color: var(--control, #111713);
+  border-color: var(--line, #29332c);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #87938a;
+  opacity: 1;
+}
+
+.dark option {
+  color: #f1f5f1;
+  background: #111713;
+}
+
+.dark input:focus,
+.dark textarea:focus,
+.dark select:focus {
+  outline: 2px solid #00f23a;
+  outline-offset: 1px;
+  border-color: #00f23a;
+}
+
+.dark input[type="file"] {
+  color: #c3ccc5;
+}
+
+.dark input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  color: #00f23a;
+  background: #111713;
+  border: 1px solid #29332c;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+/* Reconcile legacy light-only utility classes with the active dark theme.
+   Semantic status colors and brand accents are intentionally left untouched. */
+.dark :is(.bg-white, .bg-gray-50, .bg-gray-100, .bg-slate-50, .bg-slate-100) {
+  background-color: #101411 !important;
+}
+
+.dark :is(.text-gray-900, .text-gray-800, .text-slate-900, .text-slate-800, .text-black) {
+  color: #f1f5f1 !important;
+}
+
+.dark :is(.text-gray-700, .text-gray-600, .text-slate-700, .text-slate-600) {
+  color: #c3ccc5 !important;
+}
+
+.dark :is(.border-gray-100, .border-gray-200, .border-slate-100, .border-slate-200) {
+  border-color: #29332c !important;
+}
+
+.dark :is(.hover\\:bg-gray-50, .hover\\:bg-gray-100, .hover\\:bg-slate-50):hover {
+  background-color: #171d19 !important;
+}
+
+.dark ::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
 }
 
 ::selection {

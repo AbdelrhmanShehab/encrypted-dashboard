@@ -213,11 +213,11 @@ function CreateProductContent() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-8 bg-white rounded-2xl shadow-lg">
+    <div className="max-w-4xl mx-auto p-4 md:p-8 rounded-2xl shadow-lg bg-white text-gray-900 dark:bg-[#101411] dark:text-[#f1f5f1] dark:border dark:border-[#29332c]">
       <h1 className="text-3xl font-bold mb-6">Create Product<InfoTip label="Create Product" /></h1>
 
       {error && (
-        <div className="bg-red-100 text-red-700 p-3 rounded mb-4">
+        <div className="bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300 p-3 rounded mb-4">
           {error}
         </div>
       )}
@@ -227,7 +227,7 @@ function CreateProductContent() {
       <input
         id="new-product-Title"
         placeholder="Title"
-        className="w-full border p-3 rounded mb-4"
+        className="w-full border p-3 rounded mb-4 dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
         value={form.title}
         onChange={e => setForm({ ...form, title: e.target.value })}
       />
@@ -237,7 +237,7 @@ function CreateProductContent() {
       <textarea
         id="new-product-Description"
         placeholder="Description"
-        className="w-full border p-3 rounded mb-4"
+        className="w-full border p-3 rounded mb-4 dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
         value={form.description}
         onChange={e => setForm({ ...form, description: e.target.value })}
       />
@@ -245,7 +245,7 @@ function CreateProductContent() {
       <div className="flex items-center gap-1"><span className="text-sm">Category</span><InfoTip label="Category" /></div>
       {/* CATEGORY */}
       <select
-        className="w-full border p-3 rounded mb-4"
+        className="w-full border p-3 rounded mb-4 dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
         value={form.category}
         onChange={e => setForm({ ...form, category: e.target.value })}
       >
@@ -264,7 +264,7 @@ function CreateProductContent() {
           <input
             type="number"
             placeholder="Sale Price"
-            className="w-full border p-3 rounded"
+            className="w-full border p-3 rounded dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
             value={form.price}
             onChange={e => setForm({ ...form, price: e.target.value })}
           />
@@ -274,7 +274,7 @@ function CreateProductContent() {
           <input
             type="number"
             placeholder="Purchase Cost"
-            className="w-full border p-3 rounded"
+            className="w-full border p-3 rounded dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
             value={form.cost}
             onChange={e => setForm({ ...form, cost: e.target.value })}
           />
@@ -296,7 +296,7 @@ function CreateProductContent() {
           onChange={(e) =>
             setForm({ ...form, status: e.target.value })
           }
-          className="w-full border p-3 rounded"
+          className="w-full border p-3 rounded dark:border-[#29332c] dark:bg-[#111713] dark:text-[#f1f5f1]"
         >
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
@@ -313,15 +313,15 @@ function CreateProductContent() {
           }))
         }
         className={`px-4 py-4 mb-4 rounded-full text-sm ${form.isBestSeller
-          ? "bg-purple-300 text-white"
-          : "bg-gray-200 text-gray-600"
+          ? "bg-[#00c92f] text-black"
+          : "bg-gray-200 text-gray-600 dark:bg-[#202822] dark:text-[#d5ddd7]"
           }`}
       >
         {form.isBestSeller ? "Best Seller ✓" : "Mark as Best Seller"}
       </button>
 
 
-      <label className="mb-4 flex items-start gap-3 rounded-lg border p-3">
+      <label className="mb-4 flex items-start gap-3 rounded-lg border p-3 dark:border-[#29332c] dark:bg-[#101411]">
         <input
           type="checkbox"
           checked={form.customizable}
@@ -332,7 +332,7 @@ function CreateProductContent() {
           }}
           className="mt-1"
         />
-        <span>
+        <span className="text-gray-900 dark:text-[#f1f5f1]">
           <span className="block text-sm font-semibold">Custom encrypted hoodie</span>
           <span className="text-xs text-gray-500">Enable sleeve messages and list this product on the storefront customization page.</span>
         </span>
@@ -373,7 +373,7 @@ function CreateProductContent() {
       <button
         onClick={handleSave}
         disabled={saving}
-        className="w-full mt-6 bg-black text-white py-3 rounded-xl"
+        className="w-full mt-6 bg-black text-white py-3 rounded-xl hover:bg-[#00f23a] hover:text-black transition-colors dark:bg-[#00f23a] dark:text-black dark:hover:bg-[#76ff86]"
       >
         {saving ? "Saving..." : "Create Product"}
       </button>

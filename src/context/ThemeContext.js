@@ -5,12 +5,14 @@ import { createContext, useContext, useEffect, useState } from "react";
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
-  const [togglemode, setToggleMode] = useState(false);
+  // Encrypted's dark interface is the default. Keep an explicit saved light
+  // preference so existing users can still opt out from the theme toggle.
+  const [togglemode, setToggleMode] = useState(true);
 
   // On load, get from localStorage
   useEffect(() => {
     const storedMode = localStorage.getItem("darkMode");
-    const isDark = storedMode === "true";
+    const isDark = storedMode !== "false";
     setToggleMode(isDark);
     document.documentElement.classList.toggle("dark", isDark);
   }, []);
