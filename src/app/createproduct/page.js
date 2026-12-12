@@ -1,11 +1,12 @@
 "use client";
+import { CATALOG_IMAGE_ACCEPT } from "../../utils/catalogImageLimits";
+import { uploadCatalogImage } from "../../utils/uploadCatalogImage";
 import InfoTip from "../../components/InfoTip";
 
 
 import { useEffect, useState, useMemo } from "react";
-import { db, storage } from "../../firebaseConfig";
+import { db } from "../../firebaseConfig";
 import { collection, getDocs } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
 import imageCompression from "browser-image-compression";
@@ -120,19 +121,11 @@ function CreateProductContent() {
     const uploaded = [];
 
     for (const file of newImages) {
-      const compressed = await imageCompression(file, {
-        maxSizeMB: 0.5,
-        maxWidthOrHeight: 1200,
-      });
+      const compressed = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+        ? await imageCompression(file, { maxSizeMB: 0.5, maxWidthOrHeight: 1200 })
+        : file;
 
-      const imageRef = ref(
-        storage,
-        `products/${Date.now()}-${file.name}`
-      );
-
-      await uploadBytes(imageRef, compressed);
-      const url = await getDownloadURL(imageRef);
-      uploaded.push(url);
+      uploaded.push(await uploadCatalogImage(user, compressed, "product"));
     }
 
     return uploaded;
@@ -169,7 +162,7 @@ function CreateProductContent() {
       setSaving(true);
 
       const uploadedImages = await uploadImages();
-      const uploadedMockups = await uploadColorMockups(colorMockups, variants);
+      const uploadedMockups = await uploadColorMockups(user, colorMockups, variants);
 
       const payload = {
         title: form.title,
@@ -361,7 +354,7 @@ function CreateProductContent() {
 
       {/* IMAGE UPLOAD */}
       <div className="mt-6">
-        <input type="file" multiple accept="image/*" onChange={handleImageSelect} />
+        <input type="file" multiple accept={CATALOG_IMAGE_ACCEPT} onChange={handleImageSelect} />
         <div className="flex gap-3 mt-3 flex-wrap">
           {imagePreviews.map((img, i) => (
             <img key={i} src={img} className="w-20 h-20 object-cover rounded" />

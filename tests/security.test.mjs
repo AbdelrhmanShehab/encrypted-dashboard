@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { SourceTextModule, SyntheticModule } from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { AwsClient } from 'aws4fetch';
 
 class NextResponse extends Response {
   static json(body, options) { return new NextResponse(JSON.stringify(body), options); }
@@ -54,7 +55,8 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
   const linker = async (specifier, parent) => {
       if (specifier === 'next/server') return synthetic('next', { NextResponse });
       if (specifier === 'firebase-admin/firestore') return synthetic('admin-firestore', { FieldPath: { documentId: () => '__name__' } });
-      if (specifier === 'node:crypto') return synthetic('crypto', { createHash });
+      if (specifier === 'aws4fetch') return synthetic('aws4fetch', { AwsClient });
+      if (specifier === 'node:crypto') return synthetic('crypto', { createHash, randomUUID });
       if (specifier.endsWith('ceoTrackerExport')) return synthetic('tracker-export', { buildCeoTrackerWorkbook: async () => { throw new Error('Unauthorized export reached workbook generation'); } });
       if (specifier.endsWith('firebaseAdmin')) return synthetic('admin', { getAdminAuth: () => auth, getAdminDb: () => db });
       if (specifier.endsWith('emailService')) return synthetic('email', { sendSpecialOfferEmail: async payload => { calls.emails++; calls.emailPayload = payload; }, sendOrderConfirmationEmail() {}, sendOrderStatusUpdateEmail() {}, sendPaymentConfirmationEmail() {} });
@@ -74,6 +76,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 }
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
+  ['catalog-images', 'POST', false],
   ['shipping', 'GET', false], ['shipping', 'PUT', true], ['shipping', 'DELETE', true],
   ['website-status', 'GET', true], ['website-status', 'PATCH', true],
   ['catalogue-offers', 'GET', false], ['catalogue-offers', 'POST', true], ['catalogue-offers', 'DELETE', true],
@@ -236,4 +239,49 @@ test('category requests refresh an expired token once without retrying service f
   fetch.mock.mockImplementation(async () => Response.json({ error: 'Service unavailable' }, { status: 503 }));
   await assert.rejects(dashboardRequest(user, '/api/categories', options), /Service unavailable/);
   assert.deepEqual(refreshes, [false, true, false]);
+});
+
+test('Cloudflare image uploads validate data and send staff uploads to the fixed R2 bucket', async t => {
+  const settings = { R2_ACCOUNT_ID: 'a'.repeat(32), R2_BUCKET_NAME: 'catalog-media', R2_ACCESS_KEY_ID: 'test-access-key', R2_SECRET_ACCESS_KEY: 'test-private-key', R2_PUBLIC_URL: 'https://media.example.com' };
+  const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+  Object.assign(process.env, settings);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
+  const route = await (await harness({ role: 'worker' })).route('catalog-images');
+  const upload = (kind, body = png, headers = {}) => new Request('http://localhost/api/catalog-images?kind=' + encodeURIComponent(kind), {
+    method: 'POST', headers: { Authorization: 'Bearer staff', 'Content-Type': 'image/png', ...headers }, body,
+  });
+  assert.equal((await route.POST(upload('../private'))).status, 400);
+  assert.equal((await route.POST(upload('mockup', '<svg/>'))).status, 415);
+  assert.equal((await route.POST(upload('mockup', png, { 'Content-Type': 'image/svg+xml' }))).status, 415);
+  assert.equal((await route.POST(upload('product', Buffer.alloc(4 * 1024 * 1024 + 1)))).status, 413);
+  assert.equal(fetch.mock.callCount(), 0);
+
+  for (const [kind, prefix] of [['category', 'categories'], ['product', 'products'], ['mockup', 'products/mockups']]) {
+    const response = await route.POST(upload(kind));
+    assert.equal(response.status, 201);
+    const { url } = await response.json();
+    const image = new URL(url);
+    assert.equal(image.origin, settings.R2_PUBLIC_URL);
+    assert.ok(image.pathname.startsWith('/' + prefix + '/'));
+    assert.match(image.pathname.split('/').at(-1), /^[a-f0-9-]{36}\.png$/);
+    const [sent, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(sent.url, 'https://' + settings.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com/catalog-media' + image.pathname);
+    assert.equal(sent.method, 'PUT');
+    assert.match(sent.headers.get('Authorization'), /^AWS4-HMAC-SHA256 Credential=test-access-key\/[0-9]+\/auto\/s3\/aws4_request,/);
+    assert.equal(sent.headers.get('Content-Type'), 'image/png');
+    assert.equal(options.redirect, 'error');
+    assert.deepEqual(Buffer.from(await sent.arrayBuffer()), png);
+  }
+
+  fetch.mock.mockImplementation(async () => Response.json({ success: false }, { status: 403 }));
+  assert.equal((await route.POST(upload('category'))).status, 502);
+  delete process.env.R2_SECRET_ACCESS_KEY;
+  assert.equal((await route.POST(upload('product'))).status, 503);
 });

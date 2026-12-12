@@ -1,11 +1,11 @@
 "use client";
+import { CATALOG_IMAGE_ACCEPT } from "../../utils/catalogImageLimits";
+import { uploadCatalogImage } from "../../utils/uploadCatalogImage";
 import InfoTip from "../../components/InfoTip";
 
 
 import { useCallback, useEffect, useState } from "react";
-import { storage } from "../../firebaseConfig";
 import { dashboardRequest } from "../../utils/dashboardRequest";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useAuth } from "../../context/AuthContext";
 
 import RoleGuard from "../../components/RoleGuard";
@@ -54,12 +54,8 @@ function CategoriesContent() {
     setLoading(true);
     try {
       let imageUrl = "";
-      if (imageFile) {
-        const imgRef = ref(storage, `categories/${Date.now()}-${imageFile.name}`);
-        await uploadBytes(imgRef, imageFile);
-        imageUrl = await getDownloadURL(imgRef);
-      }
-      
+      if (imageFile) imageUrl = await uploadCatalogImage(user, imageFile, "category");
+
       await dashboardRequest(user, "/api/categories", {
         method: "POST",
         body: JSON.stringify({ name, image: imageUrl }),
@@ -70,7 +66,7 @@ function CategoriesContent() {
       await fetchData();
     } catch (error) {
       console.error(error);
-      alert(error.code === "storage/unauthorized" ? "Firebase Storage denied the category image upload." : error.message);
+      alert(error.message);
     } finally {
       setLoading(false);
     }
@@ -79,12 +75,8 @@ function CategoriesContent() {
   const saveEdit = async (cat) => {
     try {
       let imageUrl = cat.image || "";
-      if (editImageFile) {
-        const imgRef = ref(storage, `categories/${Date.now()}-${editImageFile.name}`);
-        await uploadBytes(imgRef, editImageFile);
-        imageUrl = await getDownloadURL(imgRef);
-      }
-      
+      if (editImageFile) imageUrl = await uploadCatalogImage(user, editImageFile, "category");
+
       await dashboardRequest(user, "/api/categories/" + encodeURIComponent(cat.id), {
         method: "PATCH",
         body: JSON.stringify({ name: editName, image: imageUrl }),
@@ -94,7 +86,7 @@ function CategoriesContent() {
       await fetchData();
     } catch (error) {
       console.error(error);
-      alert(error.code === "storage/unauthorized" ? "Firebase Storage denied the category image upload." : error.message);
+      alert(error.message);
     }
   };
 
@@ -149,7 +141,7 @@ function CategoriesContent() {
               <div className="relative group overflow-hidden rounded-2xl">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept={CATALOG_IMAGE_ACCEPT}
                   onChange={e => setImageFile(e.target.files?.[0] || null)}
                   className="absolute inset-0 opacity-0 cursor-pointer z-10"
                 />
@@ -205,7 +197,7 @@ function CategoriesContent() {
                       <div className="relative">
                          <input
                           type="file"
-                          accept="image/*"
+                          accept={CATALOG_IMAGE_ACCEPT}
                           onChange={e => setEditImageFile(e.target.files?.[0] || null)}
                           className="absolute inset-0 opacity-0 cursor-pointer z-10"
                         />

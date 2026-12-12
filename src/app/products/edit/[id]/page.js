@@ -1,14 +1,15 @@
 "use client";
+import { CATALOG_IMAGE_ACCEPT } from "../../../../utils/catalogImageLimits";
+import { uploadCatalogImage } from "../../../../utils/uploadCatalogImage";
 
 import { useEffect, useState } from "react";
-import { db, storage } from "../../../../firebaseConfig";
+import { db } from "../../../../firebaseConfig";
 import {
   doc,
   getDoc,
   collection,
   getDocs,
 } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "../../../../context/AuthContext";
 import Image from "next/image";
@@ -150,16 +151,13 @@ function EditProductContent() {
     try {
       setSaving(true);
 
-      let uploaded = [];
+      const uploaded = [];
       for (const file of newImages) {
-        const refPath = ref(storage, `products/${Date.now()}-${file.name}`);
-        await uploadBytes(refPath, file);
-        const url = await getDownloadURL(refPath);
-        uploaded.push(url);
+        uploaded.push(await uploadCatalogImage(user, file, "product"));
       }
 
       const updatedImages = [...images, ...uploaded];
-      const uploadedMockups = await uploadColorMockups(colorMockups, variants);
+      const uploadedMockups = await uploadColorMockups(user, colorMockups, variants);
 
       const updateData = {
         title: form.title,
@@ -199,7 +197,7 @@ function EditProductContent() {
 
     } catch (err) {
       console.error(err);
-      setError("Failed to update product");
+      setError(err.message || "Failed to update product");
     } finally {
       setSaving(false);
     }
@@ -372,7 +370,7 @@ function EditProductContent() {
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept={CATALOG_IMAGE_ACCEPT}
                   onChange={(e) => setNewImages([...newImages, ...Array.from(e.target.files)])}
                   className="hidden"
                 />
