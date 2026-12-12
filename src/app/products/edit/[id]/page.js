@@ -16,8 +16,6 @@ import Image from "next/image";
 import InfoTip from "../../../../components/InfoTip";
 import RoleGuard from "../../../../components/RoleGuard";
 import { categoryForProduct } from "../../../../utils/storeOperations";
-import MannequinFields from "../../../../components/MannequinFields";
-import { uploadColorMockups } from "../../../../utils/uploadColorMockups";
 
 export default function EditProductPage() { return <RoleGuard allowedRoles={["admin", "worker"]}><EditProductContent /></RoleGuard>; }
 
@@ -44,8 +42,6 @@ function EditProductContent() {
   });
 
   const [variants, setVariants] = useState([]);
-  const [stylingSlot, setStylingSlot] = useState("");
-  const [colorMockups, setColorMockups] = useState([]);
   const [images, setImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
 
@@ -78,8 +74,6 @@ function EditProductContent() {
 
         setOriginalData(data);
         setVariants(data.variants || []);
-        setStylingSlot(data.stylingSlot || "");
-        setColorMockups(Array.isArray(data.colorMockups) ? data.colorMockups : []);
         setImages(data.images || []);
 
         // Fetch Categories
@@ -157,7 +151,6 @@ function EditProductContent() {
       }
 
       const updatedImages = [...images, ...uploaded];
-      const uploadedMockups = await uploadColorMockups(user, colorMockups, variants);
 
       const updateData = {
         title: form.title,
@@ -169,8 +162,6 @@ function EditProductContent() {
         status: form.status,
         isBestSeller: form.isBestSeller,
         images: updatedImages,
-        stylingSlot,
-        colorMockups: uploadedMockups,
       };
 
       // Only include variants if the admin explicitly modified inventory
@@ -450,7 +441,6 @@ function EditProductContent() {
           </div>
         </div>
 
-        <MannequinFields variants={variants} slot={stylingSlot} setSlot={setStylingSlot} mockups={colorMockups} setMockups={setColorMockups} disabled={saving}/>
         <div className="mt-12 flex gap-4">
            <button
             onClick={handleSave}

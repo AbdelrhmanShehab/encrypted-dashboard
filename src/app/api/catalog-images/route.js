@@ -9,7 +9,6 @@ export const runtime = 'nodejs';
 const prefixes = new Map([
   ['category', 'categories'],
   ['product', 'products'],
-  ['mockup', 'products/mockups'],
 ]);
 
 function matchesImageType(bytes, type) {

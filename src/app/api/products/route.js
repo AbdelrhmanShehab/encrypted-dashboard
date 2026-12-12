@@ -9,6 +9,8 @@ export async function POST(request) {
   try {
     const productData = await request.json();
     const { title, category, price, cost, variants } = productData;
+    delete productData.stylingSlot;
+    delete productData.colorMockups;
     const customizable = productData.customizable === true;
     if (customizable && (!Array.isArray(variants) || !variants.length ||
         variants.some(variant => !["Neon green", "Neon pink"].includes(variant?.color)))) {

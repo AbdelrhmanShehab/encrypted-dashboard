@@ -260,12 +260,13 @@ test('Cloudflare image uploads validate data and send staff uploads to the fixed
     method: 'POST', headers: { Authorization: 'Bearer staff', 'Content-Type': 'image/png', ...headers }, body,
   });
   assert.equal((await route.POST(upload('../private'))).status, 400);
-  assert.equal((await route.POST(upload('mockup', '<svg/>'))).status, 415);
-  assert.equal((await route.POST(upload('mockup', png, { 'Content-Type': 'image/svg+xml' }))).status, 415);
+  assert.equal((await route.POST(upload('mockup'))).status, 400);
+  assert.equal((await route.POST(upload('product', '<svg/>'))).status, 415);
+  assert.equal((await route.POST(upload('product', png, { 'Content-Type': 'image/svg+xml' }))).status, 415);
   assert.equal((await route.POST(upload('product', Buffer.alloc(4 * 1024 * 1024 + 1)))).status, 413);
   assert.equal(fetch.mock.callCount(), 0);
 
-  for (const [kind, prefix] of [['category', 'categories'], ['product', 'products'], ['mockup', 'products/mockups']]) {
+  for (const [kind, prefix] of [['category', 'categories'], ['product', 'products']]) {
     const response = await route.POST(upload(kind));
     assert.equal(response.status, 201);
     const { url } = await response.json();
