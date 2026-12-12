@@ -252,7 +252,9 @@ test('Cloudflare image uploads validate data and send staff uploads to the fixed
     }
   });
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, options) => new Response(null, {
+    status: options.headers.get('Content-Length') === String(options.body.byteLength) ? 200 : 411,
+  }));
   const route = await (await harness({ role: 'worker' })).route('catalog-images');
   const upload = (kind, body = png, headers = {}) => new Request('http://localhost/api/catalog-images?kind=' + encodeURIComponent(kind), {
     method: 'POST', headers: { Authorization: 'Bearer staff', 'Content-Type': 'image/png', ...headers }, body,
@@ -271,13 +273,14 @@ test('Cloudflare image uploads validate data and send staff uploads to the fixed
     assert.equal(image.origin, settings.R2_PUBLIC_URL);
     assert.ok(image.pathname.startsWith('/' + prefix + '/'));
     assert.match(image.pathname.split('/').at(-1), /^[a-f0-9-]{36}\.png$/);
-    const [sent, options] = fetch.mock.calls.at(-1).arguments;
-    assert.equal(sent.url, 'https://' + settings.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com/catalog-media' + image.pathname);
-    assert.equal(sent.method, 'PUT');
-    assert.match(sent.headers.get('Authorization'), /^AWS4-HMAC-SHA256 Credential=test-access-key\/[0-9]+\/auto\/s3\/aws4_request,/);
-    assert.equal(sent.headers.get('Content-Type'), 'image/png');
+    const [urlSent, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(urlSent, 'https://' + settings.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com/catalog-media' + image.pathname);
+    assert.equal(options.method, 'PUT');
+    assert.match(options.headers.get('Authorization'), /^AWS4-HMAC-SHA256 Credential=test-access-key\/[0-9]+\/auto\/s3\/aws4_request,/);
+    assert.equal(options.headers.get('Content-Type'), 'image/png');
     assert.equal(options.redirect, 'error');
-    assert.deepEqual(Buffer.from(await sent.arrayBuffer()), png);
+    assert.equal(options.headers.get('Content-Length'), String(png.length));
+    assert.deepEqual(options.body, png);
   }
 
   fetch.mock.mockImplementation(async () => Response.json({ success: false }, { status: 403 }));

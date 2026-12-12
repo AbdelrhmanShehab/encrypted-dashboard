@@ -94,10 +94,21 @@ export async function POST(request) {
     });
     const upload = await client.sign(apiUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' },
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(bytes.length),
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
       body: bytes,
     });
-    const stored = await fetch(upload, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+    // Passing a Request can turn the signed body into a stream. Keep the actual PUT fixed-length.
+    const stored = await fetch(upload.url, {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+    });
     if (stored.ok) {
       return NextResponse.json({ url: settings.origin + '/' + key }, { status: 201 });
     }
