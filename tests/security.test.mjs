@@ -76,6 +76,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 }
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
+  ['visitor-analytics', 'GET', true],
   ['catalog-images', 'POST', false],
   ['shipping', 'GET', false], ['shipping', 'PUT', true], ['shipping', 'DELETE', true],
   ['website-status', 'GET', true], ['website-status', 'PATCH', true],

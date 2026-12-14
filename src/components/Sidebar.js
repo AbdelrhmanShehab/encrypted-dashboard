@@ -46,6 +46,7 @@ const menuSections = [
     label: "Insights",
     items: [
       { title: "Analytics", icon: "bar-chart", href: "/analytics", roles: ["admin"] },
+      { title: "Visitor Analytics", icon: "chart-bar", href: "/visitor-analytics", roles: ["admin"] },
       { title: "Product Stats", icon: "trending-up", href: "/product-stats", roles: ["admin"] },
       { title: "Activity Logs", icon: "clipboard-list", href: "/activity", roles: ["admin"] },
     ],
