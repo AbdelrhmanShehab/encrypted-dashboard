@@ -9,7 +9,7 @@ import { AwsClient } from 'aws4fetch';
 class NextResponse extends Response {
   static json(body, options) { return new NextResponse(JSON.stringify(body), options); }
 }
-async function harness({ role = 'admin', status = 'active', missing = false, revoked = false, verificationError, order = { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }] } } = {}) {
+async function harness({ role = 'admin', status = 'active', missing = false, revoked = false, verificationError, receipts = {}, order = { items: [{ title: 'Shirt', qty: 2, returnedQty: 1, price: 100 }] } } = {}) {
   const calls = { writes: 0, emails: 0, pages: [], deleted: [], authCreates: 0 };
   const states = new Map();
   const auth = {
@@ -25,6 +25,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
     id,
     async get() {
       if (collection === 'users') return id === 'actor' ? profile : { exists: true, data: () => ({}), updateTime: 'version' };
+      if (collection === 'paymentReceipts') return { data: () => receipts[id] };
       if (collection === 'orders') return { id, exists: true, data: () => order };
       if (collection === 'products') return { exists: true, data: () => ({ price: 100, title: '<b>Product</b>' }) };
       if (collection === 'leads') return { exists: true, data: () => ({ email: 'buyer@example.com', productId: 'product' }) };
@@ -42,6 +43,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
         orderBy() { return { limit() { return { async get() { return { docs: users, size: users.length }; } }; } }; },
       };
     },
+    async getAll(...refs) { return Promise.all(refs.map(ref => ref.get())); },
     batch() { return { delete(ref, precondition) { assert.equal(precondition.lastUpdateTime, 'version'); calls.deleted.push(ref.id); }, async commit() { calls.writes++; } }; },
     async runTransaction(callback) {
       return callback({ get: ref => ref.get(), update(ref, value) { calls.writes++; calls.lastUpdate = value; }, set(ref, value) { states.set(ref.id, value); calls.writes++; } });
@@ -76,6 +78,7 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 }
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
+  ['orders/[id]/receipt', 'GET', false],
   ['visitor-analytics', 'GET', true],
   ['catalog-images', 'POST', false],
   ['shipping', 'GET', false], ['shipping', 'PUT', true], ['shipping', 'DELETE', true],
@@ -289,4 +292,18 @@ test('Cloudflare image uploads validate data and send staff uploads to the fixed
   assert.equal((await route.POST(upload('category'))).status, 502);
   delete process.env.R2_SECRET_ACCESS_KEY;
   assert.equal((await route.POST(upload('product'))).status, 503);
+});
+
+test('authorized staff can read private receipt bytes for their order', async () => {
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const h = await harness({ role: 'worker', order: { payment: { receiptUploaded: true } }, receipts: {
+    'order-1': { chunks: 1, length: png.length, contentType: 'image/png' },
+    'order-1_0': { bytes: png },
+  } });
+  const route = await h.route('orders/[id]/receipt');
+  const response = await route.GET(request('GET'), { params: Promise.resolve({ id: 'order-1' }) });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
 });

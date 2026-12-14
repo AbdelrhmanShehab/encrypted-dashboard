@@ -1,4 +1,5 @@
 "use client";
+import useOrderPaymentReceipt from "../../hooks/useOrderPaymentReceipt";
 import InfoTip from "../../components/InfoTip";
 
 
@@ -508,7 +509,8 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
 
     const currentStepIndex = timelineSteps.findIndex((s) => s.id === order.status);
     const payment = order.payment || {};
-    const hasScreenshot = !!payment.paymentPhotoUrl;
+    const receipt = useOrderPaymentReceipt(order);
+    const receiptUrl = receipt.url;
     const isOnline = payment.method === "online";
 
     return (
@@ -698,8 +700,11 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                                         </div>
                                     )}
 
-                                    {/* Instapay Screenshot thumbnail */}
-                                    {hasScreenshot && (
+                                    {receipt.loading && <p role="status" className="text-xs text-gray-500">Loading InstaPay receipt…</p>}
+
+
+                                    {receipt.error && <p role="alert" className="text-xs text-red-600">{receipt.error} <button type="button" className="underline" onClick={receipt.retry}>Retry</button></p>}
+                                    {receiptUrl && (
                                         <div className="space-y-1.5 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
                                             <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                                 Instapay Receipt
@@ -709,7 +714,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                                                 onClick={() => setLightboxOpen(true)}
                                             >
                                                 <Image
-                                                    src={payment.paymentPhotoUrl}
+                                                    src={receiptUrl}
                                                     alt="Instapay receipt"
                                                     fill
                                                     className="object-cover group-hover:scale-105 transition-transform duration-300"
@@ -854,14 +859,14 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
             </div>
 
             {/* LIGHTBOX FOR INSTAPAY SCREENSHOT */}
-            {lightboxOpen && hasScreenshot && (
+            {lightboxOpen && receiptUrl && (
                 <div
                     className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"
                     onClick={() => setLightboxOpen(false)}
                 >
                     <div className="relative max-w-2xl max-h-[90vh] w-full h-[80vh]">
                         <Image
-                            src={payment.paymentPhotoUrl}
+                            src={receiptUrl}
                             alt="Instapay receipt full"
                             fill
                             className="object-contain rounded-xl"

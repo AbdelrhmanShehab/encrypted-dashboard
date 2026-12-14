@@ -1,4 +1,5 @@
 "use client";
+import useOrderPaymentReceipt from "../../hooks/useOrderPaymentReceipt";
 import OrderDiscount from "../../components/OrderDiscount";
 import InfoTip from "../../components/InfoTip";
 
@@ -1074,7 +1075,9 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
   const currentStepIndex = timelineSteps.findIndex(s => s.id === order.status);
 
   const payment = order.payment || {};
-  const hasScreenshot = !!payment.paymentPhotoUrl;
+  const receipt = useOrderPaymentReceipt(order);
+  const receiptUrl = receipt.url;
+  const hasScreenshot = !!receiptUrl || payment.receiptUploaded === true;
   const isOnline = payment.method === "online";
 
   return (
@@ -1447,8 +1450,11 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                     </div>
                   )}
 
-                  {/* Screenshot */}
-                  {hasScreenshot && (
+                  {receipt.loading && <p role="status" className="text-xs text-gray-500">Loading InstaPay receipt…</p>}
+
+
+                  {receipt.error && <p role="alert" className="text-xs text-red-600">{receipt.error} <button type="button" className="underline" onClick={receipt.retry}>Retry</button></p>}
+                  {receiptUrl && (
                     <div className="space-y-2">
                       <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Instapay Receipt</p>
                       <div
@@ -1456,7 +1462,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                         onClick={() => setLightboxOpen(true)}
                       >
                         <Image
-                          src={payment.paymentPhotoUrl}
+                          src={receiptUrl}
                           alt="Instapay receipt"
                           fill
                           className="object-cover group-hover:scale-105 transition-transform duration-300"
@@ -1485,7 +1491,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                     <div className="flex flex-col gap-2">
                       <button
                         onClick={() => handlePaymentVerdict(true)}
-                        disabled={processingVerdict || isActionProcessing || (isOnline && !hasScreenshot && !order.isManual)}
+                        disabled={processingVerdict || isActionProcessing || (isOnline && Number(payment.depositAmount ?? order.totals?.total ?? 0) > 0 && !receiptUrl && !order.isManual)}
                         className="w-full mt-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
                       >
                         {processingVerdict ? (
@@ -1541,14 +1547,14 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
       </div>
 
       {/* ── SCREENSHOT LIGHTBOX ── */}
-      {lightboxOpen && hasScreenshot && (
+      {lightboxOpen && receiptUrl && (
         <div
           className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"
           onClick={() => setLightboxOpen(false)}
         >
           <div className="relative max-w-2xl w-full max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
             <img
-              src={payment.paymentPhotoUrl}
+              src={receiptUrl}
               alt="Instapay receipt full size"
               className="w-full h-auto max-h-[85vh] object-contain rounded-2xl shadow-2xl"
             />
@@ -1561,7 +1567,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
               </svg>
             </button>
             <a
-              href={payment.paymentPhotoUrl}
+              href={receiptUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="absolute -bottom-3 left-1/2 -translate-x-1/2 text-xs bg-white text-gray-700 px-4 py-1.5 rounded-full shadow-lg font-semibold hover:bg-gray-50 transition-colors"
