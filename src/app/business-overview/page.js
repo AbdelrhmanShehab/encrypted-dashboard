@@ -2534,7 +2534,7 @@ function TablePagination({ currentPage, totalItems, pageSize = 15, onPageChange 
                   type="button"
                   onClick={() => onPageChange(p)}
                   className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === p
-                    ? "bg-indigo-600 text-white shadow-xs"
+                    ? "bg-indigo-800 text-white shadow-xs"
                     : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
                     }`}
                 >

@@ -25,7 +25,7 @@ export default function CeoTrackerPanel({ user }) {
     {!data?<button type="button" disabled={busy} onClick={load}>Retry loading</button>:<fieldset disabled={busy}>
       <div className="flex flex-wrap gap-3 items-center mb-4">
         <label className="text-sm">Section <select aria-label="CEO Tracker section" value={section} onChange={e=>setSection(e.target.value)} className="border rounded-lg p-2 bg-white dark:bg-slate-900"><option value="settings">Settings</option>{Object.entries(trackerSections).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label>
-        <button type="button" onClick={save} disabled={busy||!dirty} className="px-4 py-2 rounded-lg bg-indigo-600 text-white disabled:opacity-50">{busy?'Saving…':'Save tracker'}</button>
+        <button type="button" onClick={save} disabled={busy||!dirty} className="px-4 py-2 rounded-lg bg-indigo-800 text-white disabled:opacity-50">{busy?'Saving…':'Save tracker'}</button>
         <button type="button" onClick={()=>{if(!dirty||window.confirm('Discard unsaved tracker changes and reload?'))load();}} className="text-sm underline">Reload saved data</button>
       </div>
       {section==='settings'?<div className="grid md:grid-cols-3 gap-3">{trackerSettings.map(([key,label])=><label key={key} className="text-sm">{label}<input aria-label={label} type="number" min="0" step="any" value={data.settings[key]??''} onChange={e=>change({...data,settings:{...data.settings,[key]:e.target.value===''?'':Number(e.target.value)}})} className="block border rounded-lg p-2 w-full bg-transparent"/></label>)}</div>:<>

@@ -37,7 +37,7 @@ const RoleGuard = ({ children, allowedRoles }) => {
           </p>
           <button
             onClick={() => router.push("/dashboard")}
-            className="w-full bg-black text-white py-3 rounded-xl font-medium hover:bg-black/90 transition-all dark:bg-white dark:text-black dark:hover:bg-white/90"
+            className="w-full bg-foreground text-background py-3 rounded-xl font-medium hover:opacity-90 transition-opacity"
           >
             Back to Dashboard
           </button>

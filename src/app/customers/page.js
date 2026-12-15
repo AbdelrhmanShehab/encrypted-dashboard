@@ -848,7 +848,7 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                         href={`/orders?orderId=${order.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
+                        className="px-5 py-2 text-xs font-bold text-white bg-indigo-800 hover:bg-indigo-700 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
                     >
                         <span>Open in Orders Page</span>
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

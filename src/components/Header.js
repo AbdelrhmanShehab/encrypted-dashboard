@@ -177,12 +177,12 @@ const Header = memo(function Header({ toggleSidebar }) {
   };
 
   return (
-    <header className="bg-white border-b dark:bg-[#0a0a0a] relative z-50">
+    <header className="bg-white border-b border-gray-200 dark:border-gray-800 dark:bg-[#0a0a0a] relative z-50">
       <div className="w-[95%] m-auto flex justify-between items-center h-[64px]">
 
         {user && (
-          <button onClick={toggleSidebar} className="w-6 h-6 relative">
-            <Image src="/icons/sidebar-icon.svg" fill alt="menu" />
+          <button type="button" onClick={toggleSidebar} className="header-icon-button" aria-label="Toggle sidebar">
+            <span className="sidebar-toggle-icon" aria-hidden="true" />
           </button>
         )}
 
@@ -259,12 +259,13 @@ const Header = memo(function Header({ toggleSidebar }) {
             </div>
           )}
 
-          <button onClick={() => setToggleMode(!togglemode)}>
+          <button type="button" onClick={() => setToggleMode(!togglemode)} className="header-icon-button" aria-label={togglemode ? "Switch to light mode" : "Switch to dark mode"}>
             <Image
               src={togglemode ? lightmode : darkmode}
               width={22}
               height={22}
-              alt="mode"
+              alt=""
+              className="dark:invert"
             />
           </button>
 

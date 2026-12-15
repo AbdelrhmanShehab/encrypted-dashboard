@@ -194,7 +194,7 @@ function LeadsContent() {
                                                 href={lead.product && lead.email ? `/offers?email=${encodeURIComponent(lead.email)}&pid=${encodeURIComponent(lead.productId)}&lid=${encodeURIComponent(lead.id)}` : "#"}
                                                 aria-disabled={!lead.product || !lead.email}
                                                 onClick={event => { if (!lead.product || !lead.email) event.preventDefault(); }}
-                                                className="inline-flex items-center gap-2 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition"
+                                                className="inline-flex items-center gap-2 px-3 py-1.5 bg-indigo-800 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition"
                                             >
                                                 {!lead.product || !lead.email ? "Unavailable" : lead.status === "offered" ? "Offer sent - send again" : "Send offer"}
                                             </Link>

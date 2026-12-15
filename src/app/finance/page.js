@@ -497,8 +497,8 @@ function FinanceContent() {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-4 sm:pt-0">
-              <button onClick={() => setPreset('all')} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${!dateRange.start && !dateRange.end ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600"}`}>Overall</button>
-              <button onClick={() => setPreset('month')} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${dateRange.start === new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0] ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600"}`}>This Month</button>
+              <button onClick={() => setPreset('all')} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${!dateRange.start && !dateRange.end ? "bg-indigo-800 text-white border-indigo-600" : "bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600"}`}>Overall</button>
+              <button onClick={() => setPreset('month')} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${dateRange.start === new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0] ? "bg-indigo-800 text-white border-indigo-600" : "bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600"}`}>This Month</button>
               <button onClick={() => setPreset('30days')} className="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600 hover:bg-gray-50">Last 30D</button>
               <button onClick={() => setPreset('year')} className="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border bg-white text-gray-500 border-gray-100 dark:bg-gray-700 dark:border-gray-600 hover:bg-gray-50">This Year</button>
             </div>
@@ -856,7 +856,7 @@ function ExpenseManager({ expenses, user, deletingId, onDelete, onAdd }) {
         </div>
         <button
           onClick={onAdd}
-          className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors shadow-sm"
+          className="flex items-center gap-2 px-5 py-2.5 bg-indigo-800 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors shadow-sm"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" /></svg>
           Add Expense
@@ -1067,7 +1067,7 @@ function AddExpenseModal({ user, onClose }) {
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+              className="flex-1 py-2.5 bg-indigo-800 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
             >
               {saving ? (
                 <>

@@ -19,12 +19,16 @@ export const ThemeProvider = ({ children }) => {
 
   // On change, update localStorage and <html> class
   useEffect(() => {
-    localStorage.setItem("darkMode", togglemode.toString());
     document.documentElement.classList.toggle("dark", togglemode);
   }, [togglemode]);
 
+  function changeTheme(isDark) {
+    localStorage.setItem("darkMode", String(isDark));
+    setToggleMode(isDark);
+  }
+
   return (
-    <ThemeContext.Provider value={{ togglemode, setToggleMode }}>
+    <ThemeContext.Provider value={{ togglemode, setToggleMode: changeTheme }}>
       {children}
     </ThemeContext.Provider>
   );

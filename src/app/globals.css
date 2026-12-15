@@ -28,6 +28,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #f5f7f5;
   --primary-text: #0a0a0a;
   --secondry-text: #6b716b;
@@ -36,6 +37,7 @@
 
 .dark:root,
 .dark {
+  color-scheme: dark;
   --background: #080a09;
   --surface: #101411;
   --surface-raised: #171d19;
@@ -163,4 +165,29 @@ button {
 :root {
   --font-plex-sans: "IBM Plex Sans";
   --font-plex-mono: "IBM Plex Mono";
+}
+
+.header-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  color: var(--foreground);
+}
+
+.header-icon-button:hover {
+  background: light-dark(#e9ede9, #202922);
+}
+
+.header-icon-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.sidebar-toggle-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: currentColor;
+  mask: url("/icons/sidebar-icon.svg") center / contain no-repeat;
 }
