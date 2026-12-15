@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ColorImageError, normalizeColorImages } from '../../../../utils/colorImages';
 import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
 
@@ -120,13 +121,16 @@ export async function PATCH(request, { params }) {
       delete finalUpdates.totalStock;
     }
 
-    if (cleanedVariants !== undefined) {
+    if (cleanedVariants !== undefined || updates.colorImages !== undefined) {
       await db.runTransaction(async (transaction) => {
         const pSnap = await transaction.get(productRef);
         if (!pSnap.exists) {
           throw new Error('Product not found');
         }
-        transaction.update(productRef, finalUpdates);
+        const colorImages = updates.colorImages === undefined ? {} : {
+          colorImages: normalizeColorImages(updates.colorImages, cleanedVariants ?? pSnap.data()?.variants ?? []),
+        };
+        transaction.update(productRef, { ...finalUpdates, ...colorImages });
       });
     } else {
       await productRef.update(finalUpdates);
@@ -152,6 +156,7 @@ export async function PATCH(request, { params }) {
 
     return NextResponse.json({ message: 'Product updated successfully' });
   } catch (error) {
+    if (error instanceof ColorImageError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error('❌ [API/Products] PATCH Error:', error);
     return NextResponse.json({ error: 'Failed to update product' }, { status: 500 });
   }

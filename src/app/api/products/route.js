@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ColorImageError, normalizeColorImages } from '../../../utils/colorImages';
 import { getAdminDb } from '../../../firebaseAdmin';
 import { verifyAuth } from '../../../utils/authMiddleware';
 
@@ -67,6 +68,7 @@ export async function POST(request) {
 
     const newProduct = {
       ...productData,
+      ...(productData.colorImages === undefined ? {} : { colorImages: normalizeColorImages(productData.colorImages, Array.isArray(variants) ? variants : []) }),
       title: title.trim(),
       customizable,
       price: Number(price),
@@ -101,6 +103,7 @@ export async function POST(request) {
 
     return NextResponse.json({ id: docRef.id, message: 'Product created successfully' }, { status: 201 });
   } catch (error) {
+    if (error instanceof ColorImageError) return NextResponse.json({ error: error.message }, { status: 400 });
     if (error.code === 6 || error.code === 'already-exists') {
       return NextResponse.json({ error: 'The custom encrypted hoodie already exists. Edit it from Products.' }, { status: 409 });
     }

@@ -1,4 +1,7 @@
 "use client";
+import ColorPhotoFields from "../../../../components/ColorPhotoFields";
+import { productColors } from "../../../../utils/colorImages";
+import { uploadColorPhotos } from "../../../../utils/uploadColorPhotos";
 import { CATALOG_IMAGE_ACCEPT } from "../../../../utils/catalogImageLimits";
 import { uploadCatalogImage } from "../../../../utils/uploadCatalogImage";
 
@@ -43,6 +46,8 @@ function EditProductContent() {
 
   const [variants, setVariants] = useState([]);
   const [images, setImages] = useState([]);
+  const [colorPhotos, setColorPhotos] = useState({});
+  const photoColors = productColors(variants);
   const [newImages, setNewImages] = useState([]);
 
   // For adding new variants
@@ -75,6 +80,9 @@ function EditProductContent() {
         setOriginalData(data);
         setVariants(data.variants || []);
         setImages(data.images || []);
+        setColorPhotos(Object.fromEntries(Object.entries(data.colorImages || {}).flatMap(([name, photo]) =>
+          typeof photo === "string" && photo ? [[name.trim().toLowerCase(), photo]] : []
+        )));
 
         // Fetch Categories
         const catSnap = await getDocs(collection(db, "categories"));
@@ -151,6 +159,7 @@ function EditProductContent() {
       }
 
       const updatedImages = [...images, ...uploaded];
+      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos);
 
       const updateData = {
         title: form.title,
@@ -161,7 +170,8 @@ function EditProductContent() {
         cost: form.cost !== "" ? Number(form.cost) : 0,
         status: form.status,
         isBestSeller: form.isBestSeller,
-        images: updatedImages,
+        images: updatedImages.length ? updatedImages : Object.values(colorImages).slice(0, 1),
+        colorImages,
       };
 
       // Only include variants if the admin explicitly modified inventory
@@ -440,6 +450,8 @@ function EditProductContent() {
              </div>
           </div>
         </div>
+
+        <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} /></div>
 
         <div className="mt-12 flex gap-4">
            <button

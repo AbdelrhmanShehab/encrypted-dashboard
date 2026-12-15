@@ -1,4 +1,7 @@
 "use client";
+import ColorPhotoFields from "../../components/ColorPhotoFields";
+import { productColors } from "../../utils/colorImages";
+import { uploadColorPhotos } from "../../utils/uploadColorPhotos";
 import { CATALOG_IMAGE_ACCEPT } from "../../utils/catalogImageLimits";
 import { uploadCatalogImage } from "../../utils/uploadCatalogImage";
 import InfoTip from "../../components/InfoTip";
@@ -50,6 +53,8 @@ function CreateProductContent() {
 
   const [variants, setVariants] = useState([]);
 
+  const [colorPhotos, setColorPhotos] = useState({});
+  const photoColors = productColors(colors.map(color => ({ color })));
   const [newImages, setNewImages] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
 
@@ -139,7 +144,7 @@ function CreateProductContent() {
     if (!sizes.length) return "Add at least one size";
     if (!variants.length) return "Variants not generated";
     if (variants.some(v => v.stock < 0)) return "Invalid stock value";
-    if (!newImages.length) return "Add at least one image";
+    if (!newImages.length && !photoColors.some(color => colorPhotos[color.toLowerCase()])) return "Add a general or color photo";
 
     return null;
   };
@@ -158,6 +163,7 @@ function CreateProductContent() {
       setSaving(true);
 
       const uploadedImages = await uploadImages();
+      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos);
 
       const payload = {
         title: form.title,
@@ -168,7 +174,8 @@ function CreateProductContent() {
         status: form.status,
         isBestSeller: form.isBestSeller,
         customizable: form.customizable,
-        images: uploadedImages,
+        images: uploadedImages.length ? uploadedImages : Object.values(colorImages).slice(0, 1),
+        colorImages,
         variants,
       };
 
@@ -343,6 +350,8 @@ function CreateProductContent() {
 
       {/* VARIANT STOCK TABLE */}
       <VariantTable variants={variants} setVariants={setVariants} />
+
+      <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} /></div>
 
       {/* IMAGE UPLOAD */}
       <div className="mt-6">
