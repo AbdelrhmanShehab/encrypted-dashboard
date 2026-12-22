@@ -79,7 +79,8 @@ async function harness({ role = 'admin', status = 'active', missing = false, rev
 const request = (method = 'POST', body = {}, authenticated = true) => new Request('http://localhost/api/test?id=target', { method, headers: { ...(authenticated ? { Authorization: 'Bearer token' } : {}), 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
 const policies = [
   ['orders/[id]/receipt', 'GET', false],
-  ['visitor-analytics', 'GET', true],
+  ['store-offers', 'GET', true], ['store-offers', 'PUT', true],
+  ['visitor-analytics', 'GET', true], ['reviews', 'DELETE', true],
   ['catalog-images', 'POST', false],
   ['shipping', 'GET', false], ['shipping', 'PUT', true], ['shipping', 'DELETE', true],
   ['website-status', 'GET', true], ['website-status', 'PATCH', true],
@@ -198,6 +199,7 @@ test('dashboard views reject unknown paths and enforce the active staff and admi
     [{}, 'users', true, 404], [{}, 'constructor', true, 404],
     [{}, 'activity', false, 401], [{ role: 'worker' }, 'activity', true, 403],
     [{ role: 'worker' }, 'analytics-users', true, 403], [{ role: 'worker' }, 'leads', true, 403],
+    [{ role: 'worker' }, 'reviews', true, 403], [{ role: 'worker' }, 'newsletter', true, 403],
     [{ role: 'worker' }, 'product-stats', true, 403], [{ role: 'worker' }, 'expenses', true, 403],
     [{ role: 'editor' }, 'recent-carts', true, 403], [{ status: 'pending' }, 'tracking', true, 403],
   ]) {

@@ -1,4 +1,5 @@
 import { CheckoutError, validDocumentId } from './checkoutValidation.js';
+import { hasDeposit } from './paymentTerms.js';
 const transitions = { pending: ['confirmed', 'cancelled'], confirmed: ['shipped', 'cancelled'], shipped: ['delivered'], delivered: [], cancelled: [], payment_rejected: [] };
 export async function updateOrder(db, input, now = new Date()) {
   if (!validDocumentId(input?.orderId)) throw new CheckoutError('Choose a valid order.');
@@ -17,6 +18,8 @@ export async function updateOrder(db, input, now = new Date()) {
     if (input.paymentPaid === false && ['shipped', 'delivered'].includes(before.status)) throw new CheckoutError('Use the returns workflow for shipped or delivered orders.', 409);
     if (input.paymentFullyPaid === false && before.payment?.fullyPaid) throw new CheckoutError('Collected payments cannot be undone here. Use the refund workflow.', 409);
     if (target === 'confirmed' && before.payment?.method === 'online' && !before.payment?.paid && input.paymentPaid !== true && input.paymentFullyPaid !== true) throw new CheckoutError('Verify the online payment before confirming.', 409);
+    if (target === 'confirmed' && target !== before.status && hasDeposit(before) && !before.payment.paid && input.paymentPaid !== true && input.paymentFullyPaid !== true) throw new CheckoutError('Verify the customized hoodie deposit before confirming.', 409);
+    if (input.paymentPaid === true && before.payment?.depositType === 'none') throw new CheckoutError('This order has no deposit. Its cash is recorded when it is delivered.', 409);
     const adjustments = new Map();
     const add = (item, qty) => {
       if (!qty || !item.productId || item.productId.startsWith('manual_')) return;

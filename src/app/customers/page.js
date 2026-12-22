@@ -1,5 +1,6 @@
 "use client";
 import useOrderPaymentReceipt from "../../hooks/useOrderPaymentReceipt";
+import { depositLabel, paymentStatusLabel } from "../../utils/paymentTerms";
 import InfoTip from "../../components/InfoTip";
 
 
@@ -681,18 +682,14 @@ function CustomerOrderDetailsModal({ order, customerName, onClose }) {
                                                         : "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900 dark:text-amber-300"
                                                 }`}
                                         >
-                                            {payment.fullyPaid
-                                                ? "✓ Fully Collected"
-                                                : payment.paid
-                                                    ? "✓ Deposit Paid"
-                                                    : "Pending Deposit"}
+                                            {paymentStatusLabel(order)}
                                         </span>
                                     </div>
 
-                                    {payment.depositAmount != null && (
+                                    {payment.depositAmount > 0 && (
                                         <div className="flex items-center justify-between text-xs">
                                             <span className="text-gray-500 dark:text-gray-400">
-                                                {payment.depositType === "deposit" ? "Deposit (10%)" : "Amount"}
+                                                {depositLabel(payment)}
                                             </span>
                                             <span className="font-bold text-gray-900 dark:text-white">
                                                 {payment.depositAmount.toLocaleString()} EGP

@@ -216,7 +216,7 @@ export async function POST(request) {
           ? Number(matchedVariant.cost)
           : (Number(pData.cost) || Number(it.cost) || 0);
         const catPrice = Number(it.price) || (matchedVariant?.price != null ? Number(matchedVariant.price) : Number(pData.price) || 0);
-        const catImage = matchedVariant?.image || (Array.isArray(pData.images) && pData.images[0]) || it.image || '';
+        const catImage = pData.colorImages?.[catColor.trim()] || matchedVariant?.image || (Array.isArray(pData.images) && pData.images[0]) || it.image || '';
 
         orderItems[i].title = catTitle;
         orderItems[i].productName = catTitle;

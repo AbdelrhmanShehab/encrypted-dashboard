@@ -78,7 +78,7 @@ function VisitorAnalytics() {
         </section>
         <section className={card}>
           <h2 className="text-xl font-semibold">Sales funnel</h2>
-          <p className="mt-1 text-sm text-gray-500">Consenting sessions completing steps in order. Storefront orders recorded independently: <strong>{format.format(data.ordersPlaced)}</strong>.</p>
+          <p className="mt-1 text-sm text-gray-500">Tracked sessions completing steps in order. Storefront orders recorded independently: <strong>{format.format(data.ordersPlaced)}</strong>.</p>
           <ol className="mt-4 grid gap-3 md:grid-cols-5">
             {data.funnel.map(({ kind, count }, i) => {
               const prior = data.funnel[i - 1]?.count;

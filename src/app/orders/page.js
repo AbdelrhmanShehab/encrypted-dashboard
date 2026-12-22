@@ -1,6 +1,7 @@
 "use client";
 import useOrderPaymentReceipt from "../../hooks/useOrderPaymentReceipt";
 import OrderDiscount from "../../components/OrderDiscount";
+import { depositLabel, hasDeposit, needsPaymentCheck, paymentStatusLabel } from "../../utils/paymentTerms";
 import InfoTip from "../../components/InfoTip";
 
 import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
@@ -213,8 +214,10 @@ function OrdersContent() {
           (order) => Boolean(order.payment?.paid) && !order.payment?.fullyPaid
         );
       } else if (paymentStatusFilter === "pending_deposit") {
+        list = list.filter(needsPaymentCheck);
+      } else if (paymentStatusFilter === "pay_on_delivery") {
         list = list.filter(
-          (order) => !order.payment?.paid && !order.payment?.fullyPaid
+          (order) => !order.payment?.paid && !order.payment?.fullyPaid && !needsPaymentCheck(order)
         );
       }
     }
@@ -387,9 +390,8 @@ function OrdersContent() {
       cancellationReason = confirmation.reason || "";
     }
 
-    // PREVENT CONFIRMATION IF PAYMENT IS NOT VERIFIED (except manual orders or cash orders)
-    const isDepositExempt = Boolean(order.isManual || order.payment?.method === "cash" || order.payment?.method === "cod");
-    if (newStatus === "confirmed" && !order.payment?.paid && !isDepositExempt) {
+    // InstaPay orders and customized-hoodie deposits must be verified first. Regular cash orders have no deposit.
+    if (newStatus === "confirmed" && needsPaymentCheck(order)) {
       alert("Please confirm the payment (deposit) before confirming this order.");
       return;
     }
@@ -762,8 +764,9 @@ function OrdersContent() {
               >
                 <option value="all">All Payment Status</option>
                 <option value="fully_paid">✓ Fully Paid / Collected</option>
-                <option value="deposit_paid">✓ Deposit Paid</option>
-                <option value="pending_deposit">Pending Deposit / Unpaid</option>
+                <option value="deposit_paid">✓ Deposit / payment verified</option>
+                <option value="pending_deposit">Deposit / payment to verify</option>
+                <option value="pay_on_delivery">Pay on delivery</option>
               </select>
             </div>
 
@@ -892,13 +895,9 @@ function OrdersContent() {
                             {order.payment?.method === "online" ? "💳 Instapay" : "💵 Cash on Delivery"}
                           </span>
                           <span className="text-[11px] text-gray-400">
-                            {order.payment?.fullyPaid ? (
-                              <span className="text-emerald-600 font-semibold">✓ Fully Paid</span>
-                            ) : order.payment?.paid ? (
-                              <span className="text-blue-600 font-semibold">✓ Deposit Paid</span>
-                            ) : (
-                              <span className="text-amber-600">Pending Deposit</span>
-                            )}
+                            <span className={order.payment?.fullyPaid ? "text-emerald-600 font-semibold" : order.payment?.paid ? "text-blue-600 font-semibold" : needsPaymentCheck(order) ? "text-amber-600" : ""}>
+                              {paymentStatusLabel(order)}
+                            </span>
                           </span>
                         </div>
                       </td>
@@ -1104,6 +1103,12 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
 
         <div className="p-6 md:p-8 overflow-y-auto flex-1 custom-scrollbar">
 
+          {order.deliveryDays?.length === 2 && !isCancelled && order.status !== "delivered" && (
+            <p className="mb-6 rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">
+              Promised delivery: <strong>{order.deliveryDays.join(" to ")} working days</strong> from confirming the order.
+              {order.customAcknowledgedAt && " Customized hoodie: the customer agreed that it is made specially for them."}
+            </p>
+          )}
           {/* STEPPER / TIMELINE */}
           {!isCancelled ? (
             <div className="mb-6 md:mb-10 px-0 sm:px-4">
@@ -1189,11 +1194,11 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                     }}
                     disabled={
                       order.status !== "pending" ||
-                      (!order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod") ||
+                      needsPaymentCheck(order) ||
                       isActionProcessing
                     }
                     className={`px-4 py-2 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-30 disabled:cursor-not-allowed h-10 min-w-[120px] flex items-center justify-center ${
-                      !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod" && order.status === "pending"
+                      needsPaymentCheck(order) && order.status === "pending"
                         ? "bg-gray-400"
                         : "bg-black dark:bg-indigo-600 dark:hover:bg-indigo-700"
                     }`}
@@ -1203,8 +1208,8 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                         <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
                         Confirming...
                       </span>
-                    ) : !order.payment?.paid && !order.isManual && order.payment?.method !== "cash" && order.payment?.method !== "cod" && order.status === "pending" ? (
-                      "Verify Deposit First"
+                    ) : needsPaymentCheck(order) && order.status === "pending" ? (
+                      hasDeposit(order) ? "Verify Deposit First" : "Verify Payment First"
                     ) : (
                       "Confirm Order"
                     )}
@@ -1365,7 +1370,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                       </div>
                       {item.customization?.code && (
                         <dl className="mt-3 space-y-1 rounded-lg border border-gray-200 p-2 text-xs dark:border-gray-700">
-                          <dt className="font-bold">Sleeve embroidery</dt>
+                          <dt className="font-bold">Made to order: sleeve embroidery</dt>
                           <dd dir="auto" className="break-words">{item.customization.message}</dd>
                           <dd dir="ltr" className="font-mono">Code sleeve: {(item.customization.bits || []).join(" ") || item.customization.code}</dd>
                           <dd dir="ltr" className="font-mono">Key sleeve: {item.customization.key}</dd>
@@ -1401,7 +1406,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                 </div>
                 <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
                   <span>Shipping</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{order.totals?.shipping?.toLocaleString()} EGP</span>
+                  <span className="font-medium text-gray-900 dark:text-white">{order.freeShipping ? `Free (offer, ${order.freeShipping.waivedFee?.toLocaleString()} EGP waived)` : `${order.totals?.shipping?.toLocaleString()} EGP`}</span>
                 </div>
                 <OrderDiscount order={order} />
                 <div className="flex justify-between text-base font-black pt-3 text-gray-900 border-t border-gray-50 dark:text-white dark:border-gray-800">
@@ -1434,19 +1439,26 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                         ? "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900 dark:text-emerald-300 dark:border-emerald-700"
                         : "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900 dark:text-amber-300 dark:border-amber-700"
                       }`}>
-                      {payment.fullyPaid ? "✓ Fully Collected (Total)" : payment.paid ? "✓ Deposit Paid" : "Pending Deposit"}
+                      {paymentStatusLabel(order)}
                     </span>
                   </div>
 
                   {/* Deposit / Amount row */}
-                  {payment.depositAmount != null && (
+                  {payment.depositAmount > 0 && (
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-gray-500 dark:text-gray-400">
-                        {payment.depositType === "deposit" ? "Deposit (10%)" : "Amount"}
+                        {depositLabel(payment)}
                       </span>
                       <span className="font-bold text-gray-900 dark:text-white">
                         {payment.depositAmount.toLocaleString()} EGP
                       </span>
+                    </div>
+                  )}
+
+                  {hasDeposit(order) && !payment.fullyPaid && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-gray-500 dark:text-gray-400">To collect on delivery</span>
+                      <span className="font-bold text-gray-900 dark:text-white">{Math.max(0, (order.totals?.total || 0) - payment.depositAmount).toLocaleString()} EGP</span>
                     </div>
                   )}
 
@@ -1479,7 +1491,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                   )}
 
                   {/* No screenshot notice */}
-                  {!hasScreenshot && isOnline && (
+                  {!hasScreenshot && needsPaymentCheck(order) && (
                     <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
                       <span>⚠️</span>
                       <span>No payment screenshot uploaded yet.</span>
@@ -1487,11 +1499,11 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                   )}
 
                   {/* Confirm/Reject Payment buttons */}
-                  {!payment.paid && order.status !== 'payment_rejected' && order.status !== 'cancelled' && (
+                  {(needsPaymentCheck(order) || (order.isManual && !payment.paid)) && order.status !== 'payment_rejected' && order.status !== 'cancelled' && (
                     <div className="flex flex-col gap-2">
                       <button
                         onClick={() => handlePaymentVerdict(true)}
-                        disabled={processingVerdict || isActionProcessing || (isOnline && Number(payment.depositAmount ?? order.totals?.total ?? 0) > 0 && !receiptUrl && !order.isManual)}
+                        disabled={processingVerdict || isActionProcessing || (needsPaymentCheck(order) && Number(payment.depositAmount ?? order.totals?.total ?? 0) > 0 && !receiptUrl)}
                         className="w-full mt-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
                       >
                         {processingVerdict ? (
@@ -1503,7 +1515,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
                             Processing...
                           </>
                         ) : (
-                          <>✅ Confirm {isOnline ? "Payment" : "Cash Received"}</>
+                          <>✅ Confirm {hasDeposit(order) ? "Deposit" : isOnline ? "Payment" : "Cash Received"}</>
                         )}
                       </button>
                       
@@ -1519,7 +1531,7 @@ function OrderDetailsModal({ order, onClose, updateStatus, verdictPayment, confi
 
                   {payment.paid && (
                     <p className="text-xs text-center text-emerald-700 dark:text-emerald-400 font-semibold">
-                      ✓ Payment has been verified
+                      ✓ {hasDeposit(order) ? "Deposit" : "Payment"} has been verified
                     </p>
                   )}
                 </div>

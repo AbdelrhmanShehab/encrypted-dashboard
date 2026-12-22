@@ -9,6 +9,7 @@ export default function PromoCodesPage() {
 function PromoCodes() {
   const { user } = useAuth();
   const [editing, setEditing] = useState(null), [products, setProducts] = useState([]), [categories, setCategories] = useState([]);
+  const [reviewPercent, setReviewPercent] = useState(0), [reviewCode, setReviewCode] = useState('');
   const [codes, setCodes] = useState([]), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [code, setCode] = useState(''), [discount, setDiscount] = useState(''), [expiry, setExpiry] = useState('');
   const [mode, setMode] = useState('unlimited'), [limit, setLimit] = useState(''), [type, setType] = useState('all'), [targetId, setTargetId] = useState('');
@@ -18,13 +19,22 @@ function PromoCodes() {
     if (!response.ok) throw new Error(data.error || 'Request failed.');
     return data;
   }
-  async function refresh() { const data = await api(); setCodes(data.codes); setProducts(data.products); setCategories(data.categories); }
+  async function refresh() { const data = await api(); setCodes(data.codes); setProducts(data.products); setCategories(data.categories); setReviewPercent(data.reviewPercent); }
   useEffect(() => { if (user) refresh().catch(error => setError(error.message)); }, [user]);
   async function create(event) {
     event.preventDefault(); setBusy(true); setError('');
     try {
       await api(editing ? 'PATCH' : 'POST', { code: code.trim().toUpperCase(), discountPercentage: Number(discount), type, targetId, expiresAt: expiry ? new Date(expiry).toISOString() : null, maxUses: mode === 'once' ? 1 : mode === 'limited' ? Number(limit) : null });
       setCode(''); setEditing(null); await refresh();
+    } catch (error) { setError(error.message); } finally { setBusy(false); }
+  }
+  async function createReviewCode() {
+    setBusy(true); setError(''); setReviewCode('');
+    const letters = 'ACDEFGHJKMNPQRTUVWXY34679';
+    const next = 'REVIEW-' + Array.from(crypto.getRandomValues(new Uint32Array(6)), n => letters[n % letters.length]).join('');
+    try {
+      await api('POST', { code: next, discountPercentage: reviewPercent, type: 'all', maxUses: 1, expiresAt: null });
+      setReviewCode(next); await refresh();
     } catch (error) { setError(error.message); } finally { setBusy(false); }
   }
   async function toggle(promo) {
@@ -45,6 +55,12 @@ function PromoCodes() {
   return <main className="p-6 space-y-6 dark:text-white">
     <h1 className="text-2xl font-semibold">Promo codes</h1>
     <p>Discounts apply at checkout. Each completed order uses one redemption. Payment retries do not use another redemption. Cancelling an order does not restore a use.</p>
+    <section className="max-w-xl space-y-3 rounded border p-4">
+      <h2 className="text-lg font-semibold">Instagram review reward</h2>
+      <p>Creates a code for one order only. Send it to the customer who reviewed you.</p>
+      <button type="button" disabled={busy || !reviewPercent} onClick={createReviewCode} className="rounded bg-purple-600 p-3 text-white disabled:opacity-50">Create {reviewPercent || ''}% review code</button>
+      {reviewCode && <p role="status">New code: <strong className="select-all font-mono text-lg">{reviewCode}</strong></p>}
+    </section>
     <form onSubmit={create} className="grid gap-4 max-w-xl">
       <label>Code<input required pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,39}" maxLength={40} disabled={!!editing} value={code} onChange={e => setCode(e.target.value.toUpperCase())} className={input + ' block w-full'} /></label>
       <label>Discount (%)<input required type="number" min="0.01" max="100" step="0.01" disabled={!!editing} value={discount} onChange={e => setDiscount(e.target.value)} className={input + ' block w-full'} /></label>

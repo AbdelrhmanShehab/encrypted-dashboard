@@ -1,10 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../firebaseAdmin';
 import { verifyAuth } from '../../../utils/authMiddleware';
-
-function generateSlug(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-}
+import { generateSlug } from '../../../utils/categorySlug';
 
 export async function GET(request) {
   const actor = await verifyAuth(request, ['admin', 'worker']);
@@ -36,13 +33,18 @@ export async function POST(request) {
     }
 
     const db = getAdminDb();
-    const slug = generateSlug(name);
+    const baseSlug = generateSlug(name);
+    let slug = baseSlug;
+
+    if (!baseSlug) return NextResponse.json({ error: 'Category name needs at least one letter or number' }, { status: 400 });
 
     // Prevent duplicates
-    const existingSnap = await db.collection('categories').where('slug', '==', slug).get();
-    if (!existingSnap.empty) {
+    const existing = (await db.collection('categories').select('name', 'slug').get()).docs.map(doc => doc.data());
+    if (existing.some(category => generateSlug(String(category.name || '')) === baseSlug)) {
       return NextResponse.json({ error: 'A category with this name already exists' }, { status: 400 });
     }
+    // A renamed category keeps its old slug, so that slug may be taken by another name.
+    for (let n = 2; existing.some(category => category.slug === slug); n++) slug = baseSlug + '-' + n;
 
     const newCategory = {
       name: name.trim(),

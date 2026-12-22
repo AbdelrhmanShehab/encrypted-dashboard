@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../firebaseAdmin';
 import { verifyAuth } from '../../../utils/authMiddleware';
+import { normalizeOffers } from '../../../utils/storeOffers';
 
 export async function GET(request) {
   const actor = await verifyAuth(request, ['admin', 'worker']);
   if (actor instanceof NextResponse) return actor;
   const db = getAdminDb();
-  const [snapshot, products, categories] = await Promise.all([db.collection('offers').where('kind', '==', 'promo').get(), db.collection('products').get(), db.collection('categories').get()]);
-  return NextResponse.json({ codes: snapshot.docs.filter(doc => !doc.data().deletedAt).map(doc => ({ ...doc.data(), code: doc.id })), products: products.docs.map(doc => ({ id: doc.id, name: doc.data().title || doc.id })), categories: categories.docs.map(doc => ({ id: doc.data().slug || doc.id, name: doc.data().name || doc.id })) });
+  const [snapshot, products, categories, offers] = await Promise.all([db.collection('offers').where('kind', '==', 'promo').get(), db.collection('products').get(), db.collection('categories').get(), db.collection('settings').doc('offers').get()]);
+  return NextResponse.json({ reviewPercent: normalizeOffers(offers.data()).reviewReward.percent, codes: snapshot.docs.filter(doc => !doc.data().deletedAt).map(doc => ({ ...doc.data(), code: doc.id })), products: products.docs.map(doc => ({ id: doc.id, name: doc.data().title || doc.id })), categories: categories.docs.map(doc => ({ id: doc.data().slug || doc.id, name: doc.data().name || doc.id })) });
 }
 
 export async function POST(request) {

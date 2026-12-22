@@ -137,3 +137,16 @@ test('rejecting payment does not erase historical cash received before a cancell
   assert.equal(financials.grossSales, 0); assert.equal(financials.receivedCash, 50); assert.equal(financials.collectedCash, 50);
   assert.ok(financials.issues.includes('legacy_collection_estimate'));
 });
+test('only a customized-hoodie deposit must be verified before a cash order is confirmed', async () => {
+  const place = payment => { const h = database(); h.states.set('orders/order', { status: 'pending', items: [], totals: { total: 980 }, payment: { method: 'cod', paid: false, ...payment } }); return h; };
+  const regular = place({ depositType: 'none', depositAmount: 0 });
+  await assert.rejects(updateOrder(regular.db, { orderId: 'order', paymentPaid: true }), /no deposit/);
+  await updateOrder(regular.db, { orderId: 'order', status: 'confirmed' });
+  assert.equal(regular.states.get('orders/order').status, 'confirmed');
+  const custom = place({ depositType: 'deposit', depositAmount: 190, depositPercent: 20 });
+  await assert.rejects(updateOrder(custom.db, { orderId: 'order', status: 'confirmed' }), /deposit before confirming/);
+  await updateOrder(custom.db, { orderId: 'order', paymentPaid: true });
+  assert.equal(custom.states.get('orders/order').payment.collectedAmount, 190);
+  await updateOrder(custom.db, { orderId: 'order', status: 'confirmed' });
+  assert.equal(custom.states.get('orders/order').status, 'confirmed');
+});

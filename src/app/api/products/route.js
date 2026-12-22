@@ -58,10 +58,13 @@ export async function POST(request) {
         if (!variant.color || !variant.size) {
            return NextResponse.json({ error: 'Variant must have color and size' }, { status: 400 });
         }
-        if (variant.stock !== undefined && Number(variant.stock) < 0) {
-           return NextResponse.json({ error: 'Variant stock cannot be negative' }, { status: 400 });
+        // The storefront only sells variants whose stock is a whole number.
+        const stock = Number(variant.stock ?? 0);
+        if (!Number.isInteger(stock) || stock < 0) {
+           return NextResponse.json({ error: 'Variant stock must be a whole number, zero or more' }, { status: 400 });
         }
-        totalStock += Number(variant.stock) || 0;
+        variant.stock = stock;
+        totalStock += stock;
       }
     }
 

@@ -1,10 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
-
-function generateSlug(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-}
+import { generateSlug } from '../../../../utils/categorySlug';
 
 export async function PATCH(request, { params }) {
   const authUser = await verifyAuth(request, ['admin', 'worker']);
@@ -35,10 +32,13 @@ export async function PATCH(request, { params }) {
     const finalUpdates = { updatedAt: new Date() };
 
     if (name !== undefined) {
-      const slug = generateSlug(name);
-      
+      const current = await catRef.get();
+      if (!current.exists) return NextResponse.json({ error: 'Category not found' }, { status: 404 });
+      // Products, offers, promo codes and store links refer to the slug, so a rename keeps it.
+      const slug = current.data().slug || current.data().name || generateSlug(name);
+
       // Check for duplicate name in other categories
-      const existingSnap = await db.collection('categories').where('slug', '==', slug).get();
+      const existingSnap = await db.collection('categories').where('name', '==', name.trim()).get();
       if (!existingSnap.empty) {
         const isDuplicate = existingSnap.docs.some(doc => doc.id !== categoryId);
         if (isDuplicate) {

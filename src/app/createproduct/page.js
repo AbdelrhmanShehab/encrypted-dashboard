@@ -243,7 +243,7 @@ function CreateProductContent() {
       >
         <option value="">Select Category</option>
         {categories.map(cat => (
-          <option key={cat.id} value={cat.slug}>
+          <option key={cat.id} value={cat.slug || cat.name}>
             {cat.name}
           </option>
         ))}
@@ -326,7 +326,7 @@ function CreateProductContent() {
         />
         <span className="text-gray-900 dark:text-[#f1f5f1]">
           <span className="block text-sm font-semibold">Custom encrypted hoodie</span>
-          <span className="text-xs text-gray-500">Enable sleeve messages and list this product on the storefront customization page.</span>
+          <span className="text-xs text-gray-500">Enable sleeve messages and list this product on the storefront customization page. Customers pay a 20% deposit and wait 2 to 7 working days.</span>
         </span>
       </label>
 
