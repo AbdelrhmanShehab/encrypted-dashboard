@@ -14,7 +14,7 @@ function restoreTimestamps(value) {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, restoreTimestamps(item)]));
 }
 
-function document(id, value) {
+function snapshotDocument(id, value) {
   return { id, exists: () => true, data: () => value };
 }
 
@@ -38,11 +38,11 @@ export default function useDashboardData(url, { revision = 0, interval = 0, sing
       try {
         const read = path => dashboardRequest(user, path, { signal: controller.signal });
         const snapshot = single
-          ? document('', restoreTimestamps(await read(url)))
+          ? snapshotDocument('', restoreTimestamps(await read(url)))
           : await readCompletePages(async cursor => {
               const path = cursor ? url + '?cursor=' + encodeURIComponent(cursor) : url;
               const { docs, nextCursor } = await read(path);
-              return { docs: docs.map(row => document(row.id, restoreTimestamps(row.data))), nextCursor };
+              return { docs: docs.map(row => snapshotDocument(row.id, restoreTimestamps(row.data))), nextCursor };
             }, count => {
               if (!stopped()) setState(state => ({ ...state, count }));
             }, stopped);
