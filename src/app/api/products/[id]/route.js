@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ColorImageError, normalizeColorImages } from '../../../../utils/colorImages';
+import { FitGuideError, fitSizes, normalizeFitGuide } from '../../../../utils/fitGuide';
 import { getAdminDb } from '../../../../firebaseAdmin';
 import { verifyAuth } from '../../../../utils/authMiddleware';
 
@@ -121,16 +122,25 @@ export async function PATCH(request, { params }) {
       delete finalUpdates.totalStock;
     }
 
-    if (cleanedVariants !== undefined || updates.colorImages !== undefined) {
+    if (cleanedVariants !== undefined || updates.colorImages !== undefined || updates.fitGuide !== undefined) {
       await db.runTransaction(async (transaction) => {
         const pSnap = await transaction.get(productRef);
         if (!pSnap.exists) {
           throw new Error('Product not found');
         }
+        const current = pSnap.data();
+        const nextVariants = cleanedVariants ?? current.variants;
         const colorImages = updates.colorImages === undefined ? {} : {
-          colorImages: normalizeColorImages(updates.colorImages, cleanedVariants ?? pSnap.data()?.variants ?? []),
+          colorImages: normalizeColorImages(updates.colorImages, nextVariants),
         };
-        transaction.update(productRef, { ...finalUpdates, ...colorImages });
+        const fitUpdates = {};
+        if (updates.fitGuide !== undefined) {
+          fitUpdates.fitGuide = normalizeFitGuide(updates.fitGuide, nextVariants);
+        } else if (cleanedVariants !== undefined && Array.isArray(current.fitGuide)) {
+          const sizes = new Set(fitSizes(nextVariants));
+          fitUpdates.fitGuide = current.fitGuide.filter(row => sizes.has(row?.size));
+        }
+        transaction.update(productRef, { ...finalUpdates, ...colorImages, ...fitUpdates });
       });
     } else {
       await productRef.update(finalUpdates);
@@ -156,7 +166,7 @@ export async function PATCH(request, { params }) {
 
     return NextResponse.json({ message: 'Product updated successfully' });
   } catch (error) {
-    if (error instanceof ColorImageError) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof ColorImageError || error instanceof FitGuideError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error('❌ [API/Products] PATCH Error:', error);
     return NextResponse.json({ error: 'Failed to update product' }, { status: 500 });
   }

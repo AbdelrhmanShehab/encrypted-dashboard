@@ -1,4 +1,6 @@
 "use client";
+import FitGuideFields from "../../components/FitGuideFields";
+import { fitGuideFromDraft } from "../../utils/fitGuide";
 import ColorPhotoFields from "../../components/ColorPhotoFields";
 import { productColors } from "../../utils/colorImages";
 import { uploadColorPhotos } from "../../utils/uploadColorPhotos";
@@ -12,7 +14,6 @@ import { db } from "../../firebaseConfig";
 import { collection, getDocs } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
-import imageCompression from "browser-image-compression";
 import VariantInput from "../../components/VariantInput";
 import VariantTable from "../../components/VariantTable";
 import RoleGuard from "../../components/RoleGuard";
@@ -53,6 +54,7 @@ function CreateProductContent() {
 
   const [variants, setVariants] = useState([]);
 
+  const [fitDraft, setFitDraft] = useState({});
   const [colorPhotos, setColorPhotos] = useState({});
   const photoColors = productColors(colors.map(color => ({ color })));
   const [newImages, setNewImages] = useState([]);
@@ -122,11 +124,7 @@ function CreateProductContent() {
     const uploaded = [];
 
     for (const file of newImages) {
-      const compressed = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-        ? await imageCompression(file, { maxSizeMB: 0.5, maxWidthOrHeight: 1200 })
-        : file;
-
-      uploaded.push(await uploadCatalogImage(user, compressed, "product"));
+      uploaded.push(await uploadCatalogImage(user, file, "product"));
     }
 
     return uploaded;
@@ -160,6 +158,7 @@ function CreateProductContent() {
     }
 
     try {
+      const fitGuide = fitGuideFromDraft(fitDraft, variants);
       setSaving(true);
 
       const uploadedImages = await uploadImages();
@@ -176,6 +175,7 @@ function CreateProductContent() {
         customizable: form.customizable,
         images: uploadedImages.length ? uploadedImages : Object.values(colorImages).slice(0, 1),
         colorImages,
+        ...(fitGuide.length ? { fitGuide } : {}),
         variants,
       };
 
@@ -350,6 +350,8 @@ function CreateProductContent() {
 
       {/* VARIANT STOCK TABLE */}
       <VariantTable variants={variants} setVariants={setVariants} />
+      <FitGuideFields variants={variants} draft={fitDraft} disabled={saving}
+        onChange={(size, field, value) => setFitDraft(previous => ({ ...previous, [size]: { ...previous[size], [field]: value } }))} />
 
       <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} /></div>
 

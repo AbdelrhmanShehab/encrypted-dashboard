@@ -30,7 +30,7 @@ function DashboardContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const now = useClock();
-  const [trackingData, , trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 30000 });
+  const [trackingData, , trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 120000 });
   const tracking = trackingData?.docs[0];
   const cartsResetAt = timestampMs(tracking?.data()?.cartsResetAt);
   const [showLowStockModal, setShowLowStockModal] = useState(false);
@@ -94,7 +94,7 @@ function DashboardContent() {
   const [ordersSnap] = useCollection(ordersForMetricsQuery);
   const [productsSnap] = useCollection(productsForMetricsQuery);
   const [liveSnap, , liveError] = useDashboardData("/api/dashboard-data/presence", { interval: 30000 });
-  const [leadsSnap, , cartsError] = useDashboardData("/api/dashboard-data/recent-carts", { interval: 30000 });
+  const [leadsSnap, , cartsError] = useDashboardData("/api/dashboard-data/recent-carts", { interval: 60000 });
 
   const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);
 

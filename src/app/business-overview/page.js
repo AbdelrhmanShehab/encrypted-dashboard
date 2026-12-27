@@ -61,8 +61,8 @@ function BusinessOverviewContent() {
     query(collection(db, "orders"), orderBy("createdAt", "desc"))
   );
   const [productsSnap, productsLoading, productsError] = useCollection(collection(db, "products"));
-  const [expensesSnap, expensesLoading, expensesError] = useDashboardData("/api/dashboard-data/expenses", { interval: 30000 });
-  const [balancesDocSnap, balancesLoading, balancesError] = useDashboardData("/api/finance/balances", { single: true, interval: 30000 });
+  const [expensesSnap, expensesLoading, expensesError] = useDashboardData("/api/dashboard-data/expenses", { interval: 120000 });
+  const [balancesDocSnap, balancesLoading, balancesError] = useDashboardData("/api/finance/balances", { single: true, interval: 120000 });
 
   const loading = ordersLoading || productsLoading || expensesLoading || balancesLoading;
 

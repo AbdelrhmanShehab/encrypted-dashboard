@@ -16,8 +16,8 @@ export default function ProductStatsPage() {
 function Statistics() {
   const [products, productsLoading, productsError] = useCollection(collection(db, 'products'));
   const [orders, ordersLoading, ordersError] = useCollection(collection(db, 'orders'));
-  const [events, eventsLoading, eventsError] = useDashboardData("/api/dashboard-data/product-stats", { interval: 60000 });
-  const [trackingData, trackingLoading, trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 30000 });
+  const [events, eventsLoading, eventsError] = useDashboardData("/api/dashboard-data/product-stats", { interval: 120000 });
+  const [trackingData, trackingLoading, trackingError] = useDashboardData("/api/dashboard-data/tracking", { interval: 120000 });
   const tracking = trackingData?.docs[0];
   const [search, setSearch] = useState('');
   const [salesMode, setSalesMode] = useState('delivered');

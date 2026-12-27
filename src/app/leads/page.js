@@ -25,7 +25,7 @@ function LeadsContent() {
     const [sort, setSort] = useState("newest");
 
     // 1. Fetch leads
-    const [leadsSnap, leadsLoading, leadsError] = useDashboardData("/api/dashboard-data/leads", { interval: 30000 });
+    const [leadsSnap, leadsLoading, leadsError] = useDashboardData("/api/dashboard-data/leads", { interval: 120000 });
 
     const [ordersSnap, , ordersError] = useCollection(collection(db, "orders"));
     const purchaseIndex = useMemo(() => buildPurchaseIndex(ordersSnap?.docs.map(item => ({ ...item.data(), id: item.id })) || []), [ordersSnap]);

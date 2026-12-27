@@ -96,7 +96,7 @@ const Sidebar = memo(function Sidebar({ visible, onClose }) {
 
   const [websiteRevision, setWebsiteRevision] = useState(0);
   const [websiteStatus, , websiteError] = useDashboardData("/api/website-status", {
-    single: true, enabled: isAdmin, interval: 30000, revision: websiteRevision,
+    single: true, enabled: isAdmin, interval: 120000, revision: websiteRevision,
   });
   const [savingWebsite, setSavingWebsite] = useState(false);
   const websiteIsActive = websiteStatus?.data().isActive;
