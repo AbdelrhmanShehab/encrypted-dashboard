@@ -16,7 +16,7 @@ export default function ActivityLogsPage() {
 }
 
 function ActivityContent() {
-    const [snapshot, fetchingLogs, logsError] = useDashboardData("/api/dashboard-data/activity", { interval: 30000 });
+    const [snapshot, fetchingLogs, logsError] = useDashboardData("/api/dashboard-data/activity", { interval: 120000 });
     const logs = snapshot?.docs.map(doc => ({ ...doc.data(), id: doc.id })) || [];
     if (logsError) return <p role="alert">Could not load the activity log.</p>;
 

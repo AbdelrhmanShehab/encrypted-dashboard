@@ -52,6 +52,8 @@ function CustomersContent() {
 
     const [orders, setOrders] = useState([]);
     const [fetchingOrders, setFetchingOrders] = useState(true);
+    const [ordersError, setOrdersError] = useState(null);
+    const [ordersRevision, setOrdersRevision] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [sortField, setSortField] = useState("totalSpent");
     const [sortDirection, setSortDirection] = useState("desc"); // desc by default for VIPs
@@ -64,6 +66,9 @@ function CustomersContent() {
     }, [user, loading, router]);
 
     useEffect(() => {
+        if (!user) return;
+        setFetchingOrders(true);
+        setOrdersError(null);
         const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
         const unsubscribe = onSnapshot(
             q,
@@ -73,16 +78,17 @@ function CustomersContent() {
                     ...doc.data(),
                 }));
                 setOrders(fetchedOrders);
+                setOrdersError(null);
                 setFetchingOrders(false);
             },
             (err) => {
-                console.error("Error fetching orders:", err);
+                setOrdersError(err.code === "permission-denied" ? "You do not have permission to load customer orders." : "Could not load customer orders.");
                 setFetchingOrders(false);
             }
         );
 
         return () => unsubscribe();
-    }, []);
+    }, [user, ordersRevision]);
 
     const customersList = useMemo(() => {
         const customerMap = {};
@@ -272,6 +278,15 @@ function CustomersContent() {
                                             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-300"></div>
                                             <span>Loading customers...</span>
                                         </div>
+                                    </td>
+                                </tr>
+                            ) : ordersError ? (
+                                <tr>
+                                    <td colSpan={4} className="p-12 text-center">
+                                        <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-300">{ordersError}</p>
+                                        <button type="button" onClick={() => setOrdersRevision(value => value + 1)} className="mt-3 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium dark:border-gray-600">
+                                            Retry
+                                        </button>
                                     </td>
                                 </tr>
                             ) : filteredAndSortedCustomers.length === 0 ? (

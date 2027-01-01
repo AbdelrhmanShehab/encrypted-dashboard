@@ -1,4 +1,6 @@
 "use client";
+import FitGuideFields from "../../components/FitGuideFields";
+import { fitGuideFromDraft } from "../../utils/fitGuide";
 import ColorPhotoFields from "../../components/ColorPhotoFields";
 import { productColors } from "../../utils/colorImages";
 import { uploadColorPhotos } from "../../utils/uploadColorPhotos";
@@ -12,7 +14,6 @@ import { db } from "../../firebaseConfig";
 import { collection, getDocs } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
-import imageCompression from "browser-image-compression";
 import VariantInput from "../../components/VariantInput";
 import VariantTable from "../../components/VariantTable";
 import RoleGuard from "../../components/RoleGuard";
@@ -53,6 +54,7 @@ function CreateProductContent() {
 
   const [variants, setVariants] = useState([]);
 
+  const [fitDraft, setFitDraft] = useState({});
   const [colorPhotos, setColorPhotos] = useState({});
   const photoColors = productColors(colors.map(color => ({ color })));
   const [newImages, setNewImages] = useState([]);
@@ -122,11 +124,7 @@ function CreateProductContent() {
     const uploaded = [];
 
     for (const file of newImages) {
-      const compressed = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-        ? await imageCompression(file, { maxSizeMB: 0.5, maxWidthOrHeight: 1200 })
-        : file;
-
-      uploaded.push(await uploadCatalogImage(user, compressed, "product"));
+      uploaded.push(await uploadCatalogImage(user, file, "product"));
     }
 
     return uploaded;
@@ -144,7 +142,7 @@ function CreateProductContent() {
     if (!sizes.length) return "Add at least one size";
     if (!variants.length) return "Variants not generated";
     if (variants.some(v => v.stock < 0)) return "Invalid stock value";
-    if (!newImages.length && !photoColors.some(color => colorPhotos[color.toLowerCase()])) return "Add a general or color photo";
+    if (!newImages.length) return "Add at least one photo to the product gallery";
 
     return null;
   };
@@ -160,10 +158,11 @@ function CreateProductContent() {
     }
 
     try {
+      const fitGuide = fitGuideFromDraft(fitDraft, variants);
       setSaving(true);
 
       const uploadedImages = await uploadImages();
-      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos);
+      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos, newImages, uploadedImages);
 
       const payload = {
         title: form.title,
@@ -174,8 +173,9 @@ function CreateProductContent() {
         status: form.status,
         isBestSeller: form.isBestSeller,
         customizable: form.customizable,
-        images: uploadedImages.length ? uploadedImages : Object.values(colorImages).slice(0, 1),
+        images: uploadedImages,
         colorImages,
+        ...(fitGuide.length ? { fitGuide } : {}),
         variants,
       };
 
@@ -350,8 +350,8 @@ function CreateProductContent() {
 
       {/* VARIANT STOCK TABLE */}
       <VariantTable variants={variants} setVariants={setVariants} />
-
-      <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} /></div>
+      <FitGuideFields variants={variants} draft={fitDraft} disabled={saving}
+        onChange={(size, field, value) => setFitDraft(previous => ({ ...previous, [size]: { ...previous[size], [field]: value } }))} />
 
       {/* IMAGE UPLOAD */}
       <div className="mt-6">
@@ -361,6 +361,11 @@ function CreateProductContent() {
             <img key={i} src={img} className="w-20 h-20 object-cover rounded" />
           ))}
         </div>
+      </div>
+
+      <div className="mt-6">
+        <ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving}
+          galleryImages={newImages.map((image, index) => ({ id: `new-${index}`, label: `Product photo ${index + 1}`, value: image }))} />
       </div>
 
       <button

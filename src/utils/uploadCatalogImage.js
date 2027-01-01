@@ -8,12 +8,12 @@ export async function uploadCatalogImage(user, file, kind) {
   }
 
   let image = file;
-  // Keep animations and AVIF files intact. The browser compressor may re-encode them.
-  if (file.size > MAX_CATALOG_IMAGE_BYTES && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+  // Preserve original product photos, animated files, and AVIF files.
+  if (kind === 'category' && file.size > MAX_CATALOG_IMAGE_BYTES && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     image = await imageCompression(file, { maxSizeMB: 3.5, maxWidthOrHeight: 2500 });
   }
   if (!image.size || image.size > MAX_CATALOG_IMAGE_BYTES) {
-    throw new Error('Choose an image under 4 MiB.');
+    throw new Error(kind === 'product' ? 'Choose a product photo up to 4 MiB. Product photos are uploaded at original quality.' : 'Choose an image up to 4 MiB.');
   }
 
   const { url } = await dashboardRequest(user, '/api/catalog-images?kind=' + encodeURIComponent(kind), {

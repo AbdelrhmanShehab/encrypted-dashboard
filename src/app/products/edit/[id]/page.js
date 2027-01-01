@@ -1,4 +1,6 @@
 "use client";
+import FitGuideFields from "../../../../components/FitGuideFields";
+import { fitGuideDraft, fitGuideFromDraft } from "../../../../utils/fitGuide";
 import ColorPhotoFields from "../../../../components/ColorPhotoFields";
 import { productColors } from "../../../../utils/colorImages";
 import { uploadColorPhotos } from "../../../../utils/uploadColorPhotos";
@@ -46,9 +48,15 @@ function EditProductContent() {
 
   const [variants, setVariants] = useState([]);
   const [images, setImages] = useState([]);
+  const [fitDraft, setFitDraft] = useState({});
+  const [fitGuideModified, setFitGuideModified] = useState(false);
   const [colorPhotos, setColorPhotos] = useState({});
   const photoColors = productColors(variants);
   const [newImages, setNewImages] = useState([]);
+  const galleryImages = [
+    ...images.map((image, index) => ({ id: `existing-${index}`, label: `Product photo ${index + 1}`, value: image })),
+    ...newImages.map((image, index) => ({ id: `new-${index}`, label: `New product photo ${index + 1}`, value: image })),
+  ];
 
   // For adding new variants
   const [newVariant, setNewVariant] = useState({ color: "", size: "", stock: 0 });
@@ -79,6 +87,8 @@ function EditProductContent() {
 
         setOriginalData(data);
         setVariants(data.variants || []);
+        setFitDraft(fitGuideDraft(data.fitGuide));
+        setFitGuideModified(false);
         setImages(data.images || []);
         setColorPhotos(Object.fromEntries(Object.entries(data.colorImages || {}).flatMap(([name, photo]) =>
           typeof photo === "string" && photo ? [[name.trim().toLowerCase(), photo]] : []
@@ -101,11 +111,15 @@ function EditProductContent() {
   /* ---------------- ACTIONS ---------------- */
 
   const removeImage = (index) => {
+    const removed = images[index];
     setImages(prev => prev.filter((_, i) => i !== index));
+    setColorPhotos(prev => Object.fromEntries(Object.entries(prev).filter(([, photo]) => photo !== removed)));
   };
 
   const removeNewImage = (index) => {
+    const removed = newImages[index];
     setNewImages(prev => prev.filter((_, i) => i !== index));
+    setColorPhotos(prev => Object.fromEntries(Object.entries(prev).filter(([, photo]) => photo !== removed)));
   };
 
   const addVariant = () => {
@@ -147,10 +161,12 @@ function EditProductContent() {
     if (!form.price || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0) return setError("Valid price required");
     if (form.cost !== "" && (!Number.isFinite(Number(form.cost)) || Number(form.cost) < 0)) return setError("Cost cannot be negative");
     if (variantsModified && !variants.length) return setError("At least one variant is required");
+    if (!images.length && !newImages.length) return setError("Keep at least one photo in the product gallery.");
 
     if (form.originalPrice !== "" && (!Number.isFinite(Number(form.originalPrice)) || Number(form.originalPrice) < Number(form.price))) return setError("Original price must be at least the sale price, or leave it blank.");
     if (!categoryForProduct({ category: form.category }, categories)) return setError("Choose a current category. The previous category may have been deleted.");
     try {
+      const fitGuide = fitGuideModified ? fitGuideFromDraft(fitDraft, variants) : undefined;
       setSaving(true);
 
       const uploaded = [];
@@ -159,7 +175,7 @@ function EditProductContent() {
       }
 
       const updatedImages = [...images, ...uploaded];
-      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos);
+      const colorImages = await uploadColorPhotos(user, photoColors, colorPhotos, newImages, uploaded);
 
       const updateData = {
         title: form.title,
@@ -170,8 +186,9 @@ function EditProductContent() {
         cost: form.cost !== "" ? Number(form.cost) : 0,
         status: form.status,
         isBestSeller: form.isBestSeller,
-        images: updatedImages.length ? updatedImages : Object.values(colorImages).slice(0, 1),
+        images: updatedImages,
         colorImages,
+        ...(fitGuideModified ? { fitGuide } : {}),
       };
 
       // Only include variants if the admin explicitly modified inventory
@@ -451,7 +468,12 @@ function EditProductContent() {
           </div>
         </div>
 
-        <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} /></div>
+        <FitGuideFields variants={variants} draft={fitDraft} disabled={saving}
+          onChange={(size, field, value) => {
+            setFitGuideModified(true);
+            setFitDraft(previous => ({ ...previous, [size]: { ...previous[size], [field]: value } }));
+          }} />
+        <div className="mt-6"><ColorPhotoFields colors={photoColors} photos={colorPhotos} setPhotos={setColorPhotos} disabled={saving} galleryImages={galleryImages} /></div>
 
         <div className="mt-12 flex gap-4">
            <button
